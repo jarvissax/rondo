@@ -88,7 +88,7 @@ adds YouTube Music's own home and history), or use it without an account. YouTub
 in your language.
 
 **Download** to the card, to play with no connection: songs, whole albums and playlists from
-YouTube Music (tagged AAC files with their covers and lyrics; a downloaded playlist shows in Library
+YouTube Music (YouTube's own Opus, tagged with their covers and lyrics; a downloaded playlist shows in Library
 and can be brought up to date), videos at the quality you pick with their subtitles, and podcast
 episodes. Downloads pause and resume, carry on after a restart, and wait by themselves while Wi-Fi
 is off, or the card is full or on a computer. If you'd rather

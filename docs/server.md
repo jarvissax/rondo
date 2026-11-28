@@ -225,6 +225,13 @@ session:
 4. On the admin page, press **Upload cookies.txt**. It says who's signed in when it worked, and
    **Activity** warns you if the cookies stop working later.
 
+**YouTube Music Premium's sound** (Opus and AAC at about 256 kbps, instead of 130–160 and 128):
+YouTube gives those only to a Premium account's streams, and the server finds streams without an
+account unless told otherwise. With a Premium account's cookies.txt, add `YTDLP_USE_COOKIES=1` to
+`infra/.env` and restart the server: Rondo 4.4 then streams and downloads Premium's Opus whenever
+YouTube offers it. Finding streams with an account can be slower, and YouTube is quicker to ask an
+account used by a server to prove it isn't a bot, so leave it off without Premium.
+
 ## Keeping it running
 
 - **yt-dlp is kept up to date:** the server looks for a newer build every day. When YouTube changes

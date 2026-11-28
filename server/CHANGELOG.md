@@ -4,6 +4,12 @@ The server's releases, newest first (tags `server-v<version>`, on the
 [releases page](https://github.com/jarvissax/rondo/releases)). Until 3.0.1 the server shared Rondo's
 version, and its changes are in Rondo's [CHANGELOG.md](../CHANGELOG.md).
 
+## Not released yet
+
+- **YouTube Music Premium's streams:** `/resolve` and `/s/` give Premium's Opus (774) and AAC (141),
+  about 256 kb/s, when yt-dlp finds them (a Premium account's cookies, `YTDLP_USE_COOKIES=1`), for
+  Rondo 4.4, which plays and downloads them first. New formats only: an older Rondo never asks.
+
 ## 3.8.1 (November 25, 2026)
 
 - **How far a video was watched, with the code sign-in too:** home, subscriptions and history come

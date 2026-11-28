@@ -5,6 +5,21 @@ Rondo's releases, newest first. Each one is on the
 Innioasis Updater CE and the update for a Y1 that already runs Rondo. Since 3.0.2 the server has
 releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
 
+## Not released yet
+
+### New
+
+- **YouTube Music downloads are Opus:** a downloaded song is YouTube's own Opus (about 130–160 kbps),
+  as it came, nothing re-encoded, in an `.opus` file with its artist, album, year, track, cover and
+  lyrics, instead of its 128 kbps AAC; a song without Opus is still saved as AAC (`.m4a`). Songs
+  downloaded before stay as they are.
+- **YouTube Music Premium's sound:** with a Premium account's streams (through a server that finds
+  them with that account), songs play and download as Premium's Opus (about 256 kbps), and
+  Premium's AAC (256 kbps) when there's no Opus. Without Premium nothing changes: Rondo stops asking
+  for it after three songs.
+- **Opus files' tags:** the dashboard's Fill in saves details, covers and lyrics into `.opus` files
+  too, and Now Playing shows the lyrics an `.opus` or `.ogg` file carries.
+
 ## 4.3.0 (November 25, 2026)
 
 Videos pick up where you left off. An update for the 4.0 firmware: Settings › System › Software

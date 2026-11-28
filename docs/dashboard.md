@@ -84,9 +84,10 @@ again** makes it open at its beginning on the Rondo.
     then MusicBrainz. You see what was found for each album and untick any that look wrong before
     anything is saved. About three seconds an album.
   - **Lyrics:** LRCLIB's, timed where it has them, for every song that has none: saved into the
-    song (FLAC, MP3, M4A), or as an `.lrc` beside a song whose kind can't hold them.
+    song (FLAC, MP3, M4A, Opus), or as an `.lrc` beside a song whose kind can't hold them.
   - It runs on the Y1: close the page and come back to see how far it got. Details are saved into
-    FLAC, MP3 (ID3v2) and MP4/M4A files; Ogg, WMA and the other kinds keep theirs as they are.
+    FLAC, MP3 (ID3v2), MP4/M4A and Opus files; Ogg Vorbis, WMA and the other kinds keep theirs as they
+    are.
 - **Playlists:** make, rename and delete playlists of songs on the card, add songs (from the
   playlist, or **Add to playlist** in a song's details), put them in order and play them on the Y1.
   They're the same playlists as in the Y1's Library: `.m3u8` files in the card's `Playlists` folder.
