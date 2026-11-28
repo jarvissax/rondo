@@ -280,6 +280,27 @@ how the firmware is put together is in [Building Rondo](../building.md#the-firmw
   Bluetooth on through WMT and closing it powers the connectivity subsystem off (the kernel logs a
   WARNING from `spm_mtcmos_ctrl_general_locked` each time, without consequence so far).
   `btlogmask` sets mtkbt's trace mask, but its traces don't reach logcat.
+- **AVRCP as a controller** (read from `libextavrcp.so`, `libextavrcp_jni.so` and `mtkbt`, Nov 28;
+  not yet tried on the Y1). The AVRCP messages are 0x1f5-0x235. Besides the target role (the
+  headphones' buttons: 0x207 `CMD_FRAME_IND`, three bytes, the operation at +0x2b), mtkbt can send any
+  AV/C command to the headphones:
+  - **0x205 `CMD_FRAME_REQ`** (payload 0xd4): +4 channel, +5 sequence, +6 ctype, +7 subunit type,
+    +8 subunit ID, +10 data length (u16), +12 data (up to 200 bytes), whose **first byte is the
+    opcode** (0x7c pass-through, 0x00 vendor dependent) and the rest its operands. The handler
+    (`mtkbt` 0x21260) needs the channel connected (state 4) and hands the frame to the generic AVCTP
+    send (0x7d048: ctype, subunit, opcode, operands; "busy" while a command is out). The AVRCP layer
+    (0x1f0bc) also fragments vendor-dependent ("metadata") frames.
+  - **0x206 `CMD_FRAME_CNF`**: the answer (data length at +0x26). Android's JNI only logs it, and its
+    `sendKeyReqNative` is an empty stub: MediaTek's Android never used this path.
+  - So **absolute volume** (AVRCP 1.4) looks possible on today's stack: SetAbsoluteVolume (vendor
+    dependent, Bluetooth SIG company 00 19 58, PDU 0x50, CONTROL) and RegisterNotification of
+    EVENT_VOLUME_CHANGED (PDU 0x31, event 0x0d, NOTIFY: an INTERIM answer with the volume, then
+    CHANGED when the headphones' buttons move it). Unknown until tried: whether a CHANGED answer
+    after the INTERIM reaches 0x206, and whether headphones take the commands given mtkbt's own SDP
+    record. `CONNECT_CNF` (0x1f9) reports the headphones' AVRCP features (`tg_feature`, `ct_feature`).
+  - mtkbt is also a volume *target*: 0x21f is a registration from the other side (its event at
+    +0x22), 0x223 a SetAbsoluteVolume from it (volume at +0x22), for a car kit setting the player's
+    volume. Headphones don't use these.
 
 ## FM radio
 
