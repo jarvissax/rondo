@@ -96,13 +96,20 @@ struct Marker {  // where in the stream a track begins (pos -1: the queue's end)
 // 130-160 kb/s VBR, in WebM) and then that AAC (140, 128 kb/s), which a server without Opus (before
 // 2.0.0), a song without it or a stream that doesn't open falls back to; a video's sound: the AAC its
 // picture was timed against in 1.0.x. tryOpus false: three songs in a row had no Opus (an older
-// server), AAC at once. The one place that knows the server's stream paths, so a direct YouTube
-// client can give its own URLs here.
-std::vector<std::string> streamCandidates(const std::string& path, bool video, bool tryOpus) {
+// server), AAC at once. Before them YouTube Music Premium's Opus (774, about 256 kb/s), which only a
+// Premium account's streams have: tryPremium false after three songs in a row without it, until
+// Rondo starts again (a 404 each, quick). The one place that knows the server's stream paths, so a
+// direct YouTube client can give its own URLs here.
+std::vector<std::string> streamCandidates(const std::string& path, bool video, bool tryOpus, bool tryPremium) {
   size_t slash = path.rfind('/');
   std::string base = slash == std::string::npos ? path : path.substr(0, slash + 1);
   if (video || !tryOpus || path.compare(slash + 1, std::string::npos, "140") != 0) return {path};
+  if (tryPremium) return {base + "774", base + "251", path};
   return {base + "251", path};
+}
+bool endsWith(const std::string& s, const char* tail) {
+  size_t n = strlen(tail);
+  return s.size() >= n && s.compare(s.size() - n, n, tail) == 0;
 }
 
 class Engine {
@@ -293,7 +300,8 @@ class Engine {
   Dsp dsp_;                  // Settings › Sound, on what goes out (under mu_, in fill())
   float heardGainDb_ = NAN;  // the ReplayGain of the track heard now
   char heardCodec_[8] = {0};
-  int opusMisses_ = 0;  // streams in a row with no Opus: three, and AAC is asked for at once
+  int opusMisses_ = 0;     // streams in a row with no Opus: three, and AAC is asked for at once
+  int premiumMisses_ = 0;  // with no Premium Opus (774): three, and it isn't asked for again
   // Volume leveling's measurements: as songs play (from their start, to their end), and of the
   // library while the Y1 charges (analyzeLoop, a thread at the lowest priority)
   LoudnessCache loudness_;
@@ -1030,7 +1038,7 @@ bool Engine::decodeTrack(int pos, int64_t seekMs, uint32_t gen) {
   bool local = path.compare(0, 23, "http://127.0.0.1:47811/") == 0;
   bool streamed = path.compare(0, 3, "/s/") == 0 || local;
   std::vector<std::string> tries{path};
-  if (streamed && !local) tries = streamCandidates(path, video, opusMisses_ < 3);
+  if (streamed && !local) tries = streamCandidates(path, video, opusMisses_ < 3, premiumMisses_ < 3);
   std::unique_ptr<HttpSource> source;
   for (size_t t = 0; t < tries.size() && !ok && gen == gen_; t++) {
     if (t > 0) {  // the one before didn't open: closed, the next tried
@@ -1071,7 +1079,8 @@ bool Engine::decodeTrack(int pos, int64_t seekMs, uint32_t gen) {
           swr_init(swr) == 0)
         ok = true;
     }
-    if (streamed && tries.size() > 1 && t == 0) opusMisses_ = ok ? 0 : opusMisses_ + 1;
+    if (streamed && tries.size() > 1 && endsWith(tries[t], "/774")) premiumMisses_ = ok ? 0 : premiumMisses_ + 1;
+    if (streamed && tries.size() > 1 && endsWith(tries[t], "/251")) opusMisses_ = ok ? 0 : opusMisses_ + 1;
     if (!ok && t + 1 < tries.size()) fprintf(stderr, "rondo-player: %s didn't open: %s next\n", tries[t].c_str(), tries[t + 1].c_str());
   }
   const char* codecName = !ok ? "" : codec->id == AV_CODEC_ID_OPUS ? "Opus" : codec->id == AV_CODEC_ID_AAC ? "AAC" : "";

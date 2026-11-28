@@ -48,6 +48,9 @@ enum Step { Idle, Resolving, Picture, Sound, Captions, Cover, Words, Joining } g
 bool g_coreBusy = false;  // the core's one download is this job's (or a cancelled one, still ending)
 int32_t g_seq = 0;        // the core's downloadSeq before this part began: its state counts once past it
 int g_videoItag = 0, g_audioItag = 0;
+// the song being saved is YouTube's Opus (itag 251 or Premium's 774, in an .opus file), not its AAC
+// (140 or 141, an .m4a)
+bool g_opus = false;
 int64_t g_videoBytes = 0, g_audioBytes = 0;
 std::vector<std::pair<std::string, std::string>> g_subs;  // the subtitle files to write: name part ("en", "az.auto"), WebVTT
 int g_subsPending = 0;
@@ -261,7 +264,7 @@ void clearMarks(const std::string& id) {
 
 void removeParts(const std::string& id) {
   for (const char* x : {".video", ".video.part", ".audio", ".audio.part", ".mp4.part"}) unlink((partsBase(id) + x).c_str());
-  for (const char* x : {".audio", ".audio.part", ".cover", ".cover.part", ".saving.m4a"}) unlink((songParts(id) + x).c_str());
+  for (const char* x : {".audio", ".audio.part", ".cover", ".cover.part", ".saving.m4a", ".saving.opus"}) unlink((songParts(id) + x).c_str());
   for (const char* x : {".audio", ".audio.part"}) unlink((rssParts(id) + x).c_str());
   clearMarks(id);
 }
@@ -476,7 +479,8 @@ void finish(DownloadJob::State state, const std::string& error = "") {
 // Picture and sound into one .mp4 as they are (no re-encoding), its index at the front so it starts
 // at once; the parts are what /s/ served (YouTube's fragmented MP4: H.264 and AAC). Tagged with its
 // title and channel, so the library doesn't guess them from the file's name ("Title - Part" read as
-// an artist and a title).
+// an artist and a title). A song's sound alone goes into an .m4a, or, YouTube's Opus (WebM), into an
+// .opus (Ogg), still as it came.
 bool join(const std::string& video, const std::string& audio, const std::string& out, const std::string& title,
           const std::string& channel, const std::string& id, bool song = false) {
   AVFormatContext* in[2] = {nullptr, nullptr};
@@ -490,7 +494,8 @@ bool join(const std::string& video, const std::string& audio, const std::string&
   do {
     if (avformat_open_input(&in[0], video.c_str(), nullptr, nullptr) < 0 || avformat_find_stream_info(in[0], nullptr) < 0) break;
     if (inputs == 2 && (avformat_open_input(&in[1], audio.c_str(), nullptr, nullptr) < 0 || avformat_find_stream_info(in[1], nullptr) < 0)) break;
-    if (avformat_alloc_output_context2(&o, nullptr, "mp4", out.c_str()) < 0 || !o) break;
+    bool ogg = out.size() > 5 && out.compare(out.size() - 5, 5, ".opus") == 0;
+    if (avformat_alloc_output_context2(&o, nullptr, ogg ? "opus" : "mp4", out.c_str()) < 0 || !o) break;
     bool bad = false;
     for (int k = 0; k < inputs && !bad; k++) {
       for (unsigned i = 0; i < in[k]->nb_streams && i < 16; i++) {
@@ -722,8 +727,9 @@ void saveRss() {
 
 // ---- a song (YouTube Music) ----
 
-// its file: <Album artist>/<Album> (<Year>)/<NN> - <Title>.m4a, as Organize names music
-std::string songFile(const SongInfo& s) {
+// its file: <Album artist>/<Album> (<Year>)/<NN> - <Title>.opus (or .m4a: YouTube's AAC), as Organize
+// names music
+std::string songFile(const SongInfo& s, const std::string& ext) {
   std::string artist = cardName(!s.albumArtist.empty() ? s.albumArtist : !s.artist.empty() ? s.artist : "Unknown Artist");
   std::string album = cardName(!s.album.empty() ? s.album : s.title);
   if (artist.empty()) artist = "Unknown Artist";
@@ -733,8 +739,8 @@ std::string songFile(const SongInfo& s) {
   char nn[16] = "";
   if (s.track > 0) snprintf(nn, sizeof(nn), "%02d - ", s.track);
   std::string dir = musicDownloadDir() + "/" + artist + "/" + album + (s.year ? " (" + std::to_string(s.year) + ")" : "");
-  std::string file = dir + "/" + nn + title + ".m4a";
-  for (int k = 2; fileThere(file); k++) file = dir + "/" + nn + title + " (" + std::to_string(k) + ").m4a";
+  std::string file = dir + "/" + nn + title + ext;
+  for (int k = 2; fileThere(file); k++) file = dir + "/" + nn + title + " (" + std::to_string(k) + ")" + ext;
   return file;
 }
 
@@ -751,9 +757,9 @@ void startSaving() {
   std::string words = g_words;
   if (g_joiner.joinable()) g_joiner.join();
   g_joining = true;
-  bool episode = j->episode;
-  g_joiner = std::thread([base, id, s, words, episode] {
-    std::string out = base + ".saving.m4a";  // an .m4a: writeTags knows a file by its extension
+  bool episode = j->episode, opus = g_opus;
+  g_joiner = std::thread([base, id, s, words, episode, opus] {
+    std::string out = base + (opus ? ".saving.opus" : ".saving.m4a");  // writeTags knows a file by its extension
     bool ok = join(base + ".audio", "", out, "", "", id, true) && !g_joinStop;
     std::string lyrics = words;
     if (ok && !episode && lyrics.compare(0, 1, "[") != 0) {  // not timed (YouTube Music's own often aren't): LRCLIB's if it has them
@@ -780,7 +786,7 @@ void startSaving() {
       if (!why.empty()) fprintf(stderr, "rondo: download %s: its tags weren't saved: %s\n", id.c_str(), why.c_str());
       ok = why.empty();
     } else {
-      fprintf(stderr, "rondo: download %s: its sound couldn't be put in an .m4a\n", id.c_str());
+      fprintf(stderr, "rondo: download %s: its sound couldn't be put in an %s\n", id.c_str(), opus ? ".opus" : ".m4a");
     }
     g_joined = g_joinStop ? 3 : ok ? 1 : 2;
     g_joining = false;
@@ -860,7 +866,7 @@ void startEpisode() {
       yyjson_doc_free(d);
     }
     if (bytes < 0) return finish(DownloadJob::Failed, tr("downloads.error.noSound"));
-    g_videoItag = 0, g_audioItag = 140, g_videoBytes = 0, g_audioBytes = bytes;
+    g_videoItag = 0, g_audioItag = 140, g_videoBytes = 0, g_audioBytes = bytes, g_opus = false;  // an episode: AAC, in its .m4a
     startPart(Sound);
   });
 }
@@ -914,15 +920,27 @@ void startSong() {
       if (!j) return;
       if (status == 0) return retryLater();
       if (status != 200) return finish(DownloadJob::Failed, tr("downloads.error.noSong"));
+      // The best sound the account gets, Opus first, as songs play: YouTube Music Premium's Opus (774,
+      // about 256 kb/s), YouTube's Opus (251, about 130-160 kb/s), Premium's AAC (141, 256 kb/s), its AAC
+      // (140, 128 kb/s); one whose size isn't known is passed over (a part goes on after a pause only
+      // within the same size)
       int64_t bytes = -1;
+      int itag = 140;
       if (yyjson_doc* d = yyjson_read(body.data(), body.size(), 0)) {
-        yyjson_val* f = yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(d), "formats"), "140");
-        if (f) bytes = int64_t(yyjson_get_num(yyjson_obj_get(f, "contentLength")));
+        yyjson_val* formats = yyjson_obj_get(yyjson_doc_get_root(d), "formats");
+        for (int want : {774, 251, 141, 140}) {
+          yyjson_val* f = yyjson_obj_get(formats, std::to_string(want).c_str());
+          int64_t n = f ? int64_t(yyjson_get_num(yyjson_obj_get(f, "contentLength"))) : -1;
+          if (n > 0) {
+            bytes = n, itag = want;
+            break;
+          }
+        }
         if (!g_song.seconds || g_song.seconds < 0) g_song.seconds = int(yyjson_get_num(yyjson_obj_get(yyjson_doc_get_root(d), "duration")));
         yyjson_doc_free(d);
       }
       if (bytes < 0) return finish(DownloadJob::Failed, tr("downloads.error.noSound"));
-      g_videoItag = 0, g_audioItag = 140, g_videoBytes = 0, g_audioBytes = bytes;
+      g_videoItag = 0, g_audioItag = itag, g_videoBytes = 0, g_audioBytes = bytes, g_opus = itag == 251 || itag == 774;
       startPart(Sound);
     });
   });
@@ -1492,6 +1510,7 @@ bool downloadsTick() {
     // stopped for the computer, or the card filled up: its parts kept, saved again later
     if (g_joiner.joinable()) g_joiner.join();
     unlink((songParts(j->id) + ".saving.m4a").c_str());
+    unlink((songParts(j->id) + ".saving.opus").c_str());
     unlink((partsBase(j->id) + ".mp4.part").c_str());
     if (g_joined == 2) g_fullUntil = now_ns() + 60 * kSec, g_app->toast(tr("downloads.cardFullToast"));
     g_step = Idle;  // (stopRunning leaves a save be)
@@ -1513,7 +1532,8 @@ bool downloadsTick() {
     }
   } else if (g_step == Joining && g_joined != 0 && j->song) {
     if (g_joiner.joinable()) g_joiner.join();
-    std::string part = songParts(j->id) + ".saving.m4a", file = songFile(g_song);
+    std::string ext = g_opus ? ".opus" : ".m4a";
+    std::string part = songParts(j->id) + ".saving" + ext, file = songFile(g_song, ext);
     mkdirs(file.substr(0, file.rfind('/')));
     if (g_joined == 1 && rename(part.c_str(), file.c_str()) == 0) {
       removeParts(j->id);
