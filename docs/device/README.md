@@ -240,7 +240,15 @@ The 1.0.x firmware keeps Android's Java layer, with Rondo as its only app with a
 
 ## Audio
 
-- One AudioFlinger output thread at 44.1 kHz.
+- One AudioFlinger output thread at 44.1 kHz, 16-bit stereo (`dumpsys media.audio_flinger`: Sample
+  rate 44100, Format 1, Frame size 4; `/system/etc/audio_policy.conf` lists only 44100 and
+  `AUDIO_FORMAT_PCM_16_BIT` for the primary output).
+- **The hardware's limit is 48 kHz, 16-bit** (MediaTek's HAL, `libaudio.primary.default.so`, read Nov
+  28): the playback frequency table (`AudioPlatformDevice::GetDLFrequency`) has 8, 11.025, 12, 16,
+  22.05, 24, 32, 44.1 and 48 kHz, anything else falling to its first entry; `AudioDigitalControl`
+  asserts 44100 or 48000; the output stream (`AudioMTKStreamOut`) takes 16-bit or 8-bit PCM and turns
+  any other format into 16-bit. So 88.2/96/192 kHz and 24-bit can't reach the DAC: Rondo converts
+  everything to 44.1 kHz, 16-bit itself (FFmpeg's resampler) before AudioFlinger.
 - **Volume is per output.** Music on the speaker goes 0–13; wired headphones keep their own
   level. `input keyevent KEYCODE_VOLUME_DOWN` changes only the active output.
 - **The video decoder's audio partner** is `OMX.MTK.AUDIO.DECODER.AAC`.
