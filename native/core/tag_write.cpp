@@ -118,12 +118,71 @@ std::string inPlace(int fd, uint64_t at, const Bytes& b) {
   return "";
 }
 
-// ---------- FLAC: the VORBIS_COMMENT block ----------
+// ---------- Vorbis comments (FLAC's VORBIS_COMMENT block, Opus's OpusTags) ----------
 
-struct VorbisField {
-  const char* key;
-  const char* also;  // another name the same field goes by, removed with it
-};
+// A comment list: the vendor, then "KEY=value" strings; a damaged field ends it, the ones before it kept.
+// `end` (if given): where the list ended. False (nothing taken) when even the vendor isn't readable.
+bool parseVorbis(const uint8_t* p, size_t n, std::string& vendor, std::vector<std::string>& fields, size_t* end = nullptr) {
+  if (n < 8) return false;
+  size_t at = 0;
+  uint32_t vl = le32(p);
+  at += 4;
+  if (at + vl + 4 > n) return false;
+  vendor.assign((const char*)p + at, vl), at += vl;
+  uint32_t count = le32(p + at);
+  at += 4;
+  for (uint32_t i = 0; i < count && at + 4 <= n; i++) {
+    uint32_t l = le32(p + at);
+    if (at + 4 + l > n) break;
+    at += 4;
+    fields.emplace_back((const char*)p + at, l), at += l;
+  }
+  if (end) *end = at;
+  return true;
+}
+
+Bytes buildVorbis(const std::string& vendor, const std::vector<std::string>& fields) {
+  Bytes vc;
+  putLe32(vc, uint32_t(vendor.size()));
+  append(vc, vendor);
+  putLe32(vc, uint32_t(fields.size()));
+  for (const std::string& f : fields) putLe32(vc, uint32_t(f.size())), append(vc, f);
+  return vc;
+}
+
+bool fieldIs(const std::string& f, const char* key) {
+  size_t eq = f.find('=');
+  return !strcasecmp(f.substr(0, eq).c_str(), key);
+}
+
+// The changes into a comment list: a changed field's old values (under any of its names) go, its new
+// one comes at the end. `comment`: COMMENT too (Opus; FLAC's writer has always left it).
+void applyVorbis(std::vector<std::string>& fields, const TagChanges& c, bool comment) {
+  auto set = [&](std::initializer_list<const char*> keys, const std::string& v) {
+    if (v.empty()) return;
+    std::vector<std::string> kept;
+    for (const std::string& f : fields) {
+      bool drop = false;
+      for (const char* key : keys) drop = drop || fieldIs(f, key);
+      if (!drop) kept.push_back(f);
+    }
+    kept.push_back(std::string(*keys.begin()) + "=" + v);
+    fields = kept;
+  };
+  set({"TITLE"}, c.title);
+  set({"ARTIST"}, c.artist);
+  set({"ALBUMARTIST", "ALBUM ARTIST"}, c.albumArtist);
+  set({"ALBUM"}, c.album);
+  set({"GENRE"}, c.genre);
+  set({"DATE", "YEAR"}, c.year ? std::to_string(c.year) : "");
+  set({"TRACKNUMBER"}, c.track ? std::to_string(c.track) : "");
+  set({"TRACKTOTAL", "TOTALTRACKS"}, c.track && c.trackTotal ? std::to_string(c.trackTotal) : "");
+  set({"DISCNUMBER"}, c.disc ? std::to_string(c.disc) : "");
+  set({"LYRICS", "UNSYNCEDLYRICS"}, c.lyrics);
+  if (comment) set({"COMMENT", "DESCRIPTION"}, c.comment);
+}
+
+// ---------- FLAC: the VORBIS_COMMENT block ----------
 
 std::string flac(const std::string& path, int fd, const TagChanges& c) {
   uint8_t h[10];
@@ -162,50 +221,9 @@ std::string flac(const std::string& path, int fd, const TagChanges& c) {
   // the comments: vendor, then KEY=value strings
   std::string vendor = "Rondo";
   std::vector<std::string> fields;
-  if (hasComment && comment.size() >= 8) {
-    size_t p = 0;
-    uint32_t vl = le32(&comment[p]);
-    p += 4;
-    if (p + vl + 4 <= comment.size()) {
-      vendor.assign((const char*)&comment[p], vl), p += vl;
-      uint32_t count = le32(&comment[p]);
-      p += 4;
-      for (uint32_t i = 0; i < count && p + 4 <= comment.size(); i++) {
-        uint32_t l = le32(&comment[p]);
-        p += 4;
-        if (p + l > comment.size()) break;
-        fields.emplace_back((const char*)&comment[p], l), p += l;
-      }
-    }
-  }
-  auto set = [&](std::initializer_list<const char*> keys, const std::string& v) {
-    if (v.empty()) return;
-    std::vector<std::string> kept;
-    for (const std::string& f : fields) {
-      size_t eq = f.find('=');
-      std::string k = f.substr(0, eq);
-      bool drop = false;
-      for (const char* key : keys) drop = drop || !strcasecmp(k.c_str(), key);
-      if (!drop) kept.push_back(f);
-    }
-    kept.push_back(std::string(*keys.begin()) + "=" + v);
-    fields = kept;
-  };
-  set({"TITLE"}, c.title);
-  set({"ARTIST"}, c.artist);
-  set({"ALBUMARTIST", "ALBUM ARTIST"}, c.albumArtist);
-  set({"ALBUM"}, c.album);
-  set({"GENRE"}, c.genre);
-  set({"DATE", "YEAR"}, c.year ? std::to_string(c.year) : "");
-  set({"TRACKNUMBER"}, c.track ? std::to_string(c.track) : "");
-  set({"TRACKTOTAL", "TOTALTRACKS"}, c.track && c.trackTotal ? std::to_string(c.trackTotal) : "");
-  set({"DISCNUMBER"}, c.disc ? std::to_string(c.disc) : "");
-  set({"LYRICS", "UNSYNCEDLYRICS"}, c.lyrics);
-  Bytes vc;
-  putLe32(vc, uint32_t(vendor.size()));
-  append(vc, vendor);
-  putLe32(vc, uint32_t(fields.size()));
-  for (const std::string& f : fields) putLe32(vc, uint32_t(f.size())), append(vc, f);
+  if (hasComment) parseVorbis(comment.data(), comment.size(), vendor, fields);
+  applyVorbis(fields, c, false);
+  Bytes vc = buildVorbis(vendor, fields);
   if (vc.size() >= (1u << 24)) return tr("tags.tooBig");
   // STREAMINFO, the other blocks as they were, the comments, then padding
   auto build = [&](uint64_t padding, bool withPadding) {
@@ -586,11 +604,217 @@ std::string mp4(const std::string& path, int fd, const TagChanges& c) {
   return rewrite(path, fd, head, mv.at + room);
 }
 
+
+// ---------- Ogg Opus: the OpusTags packet ----------
+
+uint64_t le64(const uint8_t* p) { return uint64_t(le32(p + 4)) << 32 | le32(p); }
+void putLe64(Bytes& b, uint64_t v) {
+  for (int i = 0; i < 8; i++) b.push_back(uint8_t(v >> (8 * i)));
+}
+
+// Ogg's CRC-32: polynomial 0x04c11db7, not reflected, from 0, over the page with its CRC field zeroed
+uint32_t oggCrc(const uint8_t* p, size_t n) {
+  static const std::vector<uint32_t> table = [] {
+    std::vector<uint32_t> t(256);
+    for (uint32_t i = 0; i < 256; i++) {
+      uint32_t r = i << 24;
+      for (int k = 0; k < 8; k++) r = r & 0x80000000u ? (r << 1) ^ 0x04c11db7u : r << 1;
+      t[i] = r;
+    }
+    return t;
+  }();
+  uint32_t crc = 0;
+  for (size_t i = 0; i < n; i++) crc = (crc << 8) ^ table[((crc >> 24) ^ p[i]) & 0xff];
+  return crc;
+}
+
+struct OggPage {
+  uint8_t flags = 0;  // 1 continued, 2 first, 4 last
+  uint64_t granule = 0;
+  uint32_t serial = 0, seq = 0;
+  Bytes lacing, body;
+};
+
+bool readOggPage(int fd, uint64_t at, OggPage& pg, uint64_t& next) {
+  uint8_t h[27];
+  if (!readAt(fd, at, h, sizeof(h)) || memcmp(h, "OggS", 4) || h[4] != 0) return false;
+  pg.flags = h[5], pg.granule = le64(h + 6), pg.serial = le32(h + 14), pg.seq = le32(h + 18);
+  pg.lacing.resize(h[26]);
+  if (!pg.lacing.empty() && !readAt(fd, at + 27, pg.lacing.data(), pg.lacing.size())) return false;
+  size_t len = 0;
+  for (uint8_t v : pg.lacing) len += v;
+  pg.body.resize(len);
+  if (len && !readAt(fd, at + 27 + pg.lacing.size(), pg.body.data(), len)) return false;
+  next = at + 27 + pg.lacing.size() + len;
+  return true;
+}
+
+void putOggPage(Bytes& out, const OggPage& pg) {
+  size_t start = out.size();
+  append(out, std::string("OggS"));
+  out.push_back(0);
+  out.push_back(pg.flags);
+  putLe64(out, pg.granule);
+  putLe32(out, pg.serial);
+  putLe32(out, pg.seq);
+  putLe32(out, 0);  // the CRC, below
+  out.push_back(uint8_t(pg.lacing.size()));
+  append(out, pg.lacing);
+  append(out, pg.body);
+  uint32_t crc = oggCrc(out.data() + start, out.size() - start);
+  for (int i = 0; i < 4; i++) out[start + 22 + i] = uint8_t(crc >> (8 * i));
+}
+
+// One packet over as many pages as it takes (255 lacing values of up to 255 bytes each), granule 0
+// as Opus's header pages have
+std::vector<OggPage> paginate(const Bytes& packet, uint32_t serial, uint32_t firstSeq) {
+  Bytes lacing;
+  size_t left = packet.size();
+  for (; left >= 255; left -= 255) lacing.push_back(255);
+  lacing.push_back(uint8_t(left));
+  std::vector<OggPage> pages;
+  size_t li = 0, bi = 0;
+  while (li < lacing.size()) {
+    OggPage pg;
+    pg.serial = serial, pg.seq = firstSeq + uint32_t(pages.size()), pg.flags = pages.empty() ? 0 : 1;
+    size_t take = std::min<size_t>(255, lacing.size() - li), bytes = 0;
+    for (size_t k = 0; k < take; k++) pg.lacing.push_back(lacing[li + k]), bytes += lacing[li + k];
+    pg.body.assign(packet.begin() + long(bi), packet.begin() + long(bi + bytes));
+    li += take, bi += bytes;
+    pages.push_back(std::move(pg));
+  }
+  return pages;
+}
+
+std::string base64(const std::string& in) {
+  static const char* k = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve((in.size() + 2) / 3 * 4);
+  for (size_t i = 0; i < in.size(); i += 3) {
+    uint32_t v = uint32_t(uint8_t(in[i])) << 16;
+    if (i + 1 < in.size()) v |= uint32_t(uint8_t(in[i + 1])) << 8;
+    if (i + 2 < in.size()) v |= uint8_t(in[i + 2]);
+    out += k[v >> 18 & 63];
+    out += k[v >> 12 & 63];
+    out += i + 1 < in.size() ? k[v >> 6 & 63] : '=';
+    out += i + 2 < in.size() ? k[v & 63] : '=';
+  }
+  return out;
+}
+
+// A cover as METADATA_BLOCK_PICTURE: FLAC's PICTURE block (a front cover, its MIME type, no
+// description, sizes unknown), in base64
+std::string pictureField(const std::string& picture) {
+  std::string mime = picture.size() > 3 && !picture.compare(1, 3, "PNG") ? "image/png" : "image/jpeg";
+  Bytes b;
+  putBe32(b, 3);
+  putBe32(b, uint32_t(mime.size()));
+  append(b, mime);
+  for (int i = 0; i < 5; i++) putBe32(b, 0);  // description length, width, height, depth, colors
+  putBe32(b, uint32_t(picture.size()));
+  append(b, picture);
+  return "METADATA_BLOCK_PICTURE=" + base64(std::string(b.begin(), b.end()));
+}
+
+// The file written again beside itself: \`head\`, then the old file's pages from \`from\` on, each of
+// \`serial\`'s renumbered by \`delta\` (the comment header took more or fewer pages), put in its place
+std::string rewriteOgg(const std::string& path, int fd, const Bytes& head, uint64_t from, uint32_t serial, int delta) {
+  struct stat64 st;
+  if (fstat64(fd, &st) != 0) return strerror(errno);
+  uint64_t size = uint64_t(st.st_size);
+  size_t slash = path.rfind('/');
+  std::string dir = slash == std::string::npos ? "." : path.substr(0, slash);
+  struct statfs vs;
+  if (statfs(dir.c_str(), &vs) == 0 && uint64_t(vs.f_bavail) * uint64_t(vs.f_bsize) < head.size() + size + (1 << 20)) return tr("tags.noSpace");
+  std::string tmp = dir + "/.rondo-tags-" + path.substr(slash + 1);
+  if (tmp.size() - dir.size() > 200) tmp = dir + "/.rondo-tags.tmp";
+  int out = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0664);
+  if (out < 0) return strerror(errno);
+  Bytes buf = head;
+  uint64_t at = from, to = 0;
+  bool ok = true;
+  std::string why;
+  while (ok && at < size) {
+    OggPage pg;
+    uint64_t next = 0;
+    if (!readOggPage(fd, at, pg, next)) {
+      ok = false, why = tr("tags.unreadable");
+      break;
+    }
+    if (pg.serial == serial) pg.seq = uint32_t(int64_t(pg.seq) + delta);
+    putOggPage(buf, pg);
+    at = next;
+    if (buf.size() >= (1u << 20) || at >= size) ok = writeAt(out, to, buf.data(), buf.size()), to += buf.size(), buf.clear();
+  }
+  if (ok && !buf.empty()) ok = writeAt(out, to, buf.data(), buf.size());
+  if (!ok && why.empty()) why = strerror(errno ? errno : EIO);
+  if (ok && fsync(out) != 0) ok = false, why = strerror(errno);
+  close(out);
+  if (ok && rename(tmp.c_str(), path.c_str()) != 0) ok = false, why = strerror(errno);
+  if (!ok) unlink(tmp.c_str());
+  return why;
+}
+
+// Opus in Ogg (RFC 7845): OpusHead alone on the first page, OpusTags from the second page on, ending a
+// page, then the sound. The comments change as FLAC's do, plus COMMENT and the cover; text first and
+// the pictures last, so a reader looking only at the file's start (core/tags.cpp) has every word.
+std::string opus(const std::string& path, int fd, const TagChanges& c) {
+  std::string notThis = tr("tags.thisKind", {{"ext", extOf(path)}});
+  OggPage first;
+  uint64_t headEnd = 0;
+  if (!readOggPage(fd, 0, first, headEnd) || first.body.size() < 19 || memcmp(first.body.data(), "OpusHead", 8)) return notThis;
+  if (first.lacing.empty() || first.lacing.back() == 255) return notThis;  // OpusHead ends its page
+  Bytes packet;
+  uint64_t pos = headEnd;
+  int oldPages = 0;
+  for (bool done = false; !done;) {
+    OggPage pg;
+    uint64_t next = 0;
+    if (oldPages > 4000 || !readOggPage(fd, pos, pg, next) || pg.serial != first.serial) return tr("tags.unreadable");
+    oldPages++;
+    for (size_t i = 0; i < pg.lacing.size(); i++) {
+      if (done) return notThis;  // sound on the comment header's last page
+      done = pg.lacing[i] < 255;
+    }
+    append(packet, pg.body);
+    pos = next;
+  }
+  if (packet.size() < 16 || memcmp(packet.data(), "OpusTags", 8)) return tr("tags.unreadable");
+  std::string vendor = "Rondo";
+  std::vector<std::string> fields;
+  size_t end = 0;
+  if (!parseVorbis(packet.data() + 8, packet.size() - 8, vendor, fields, &end)) return tr("tags.unreadable");
+  Bytes kept;  // data after the list that its maker wants kept (its first byte's low bit set)
+  if (8 + end < packet.size() && (packet[8 + end] & 1)) kept.assign(packet.begin() + long(8 + end), packet.end());
+  applyVorbis(fields, c, true);
+  if (!c.cover.empty()) {
+    std::vector<std::string> rest;
+    for (const std::string& f : fields)
+      if (!fieldIs(f, "METADATA_BLOCK_PICTURE") && !fieldIs(f, "COVERART")) rest.push_back(f);
+    rest.push_back(pictureField(c.cover));
+    fields = rest;
+  }
+  std::stable_partition(fields.begin(), fields.end(), [](const std::string& f) { return !fieldIs(f, "METADATA_BLOCK_PICTURE") && !fieldIs(f, "COVERART"); });
+  Bytes tags;
+  append(tags, std::string("OpusTags"));
+  append(tags, buildVorbis(vendor, fields));
+  append(tags, kept);
+  if (tags.size() > (64u << 20)) return tr("tags.tooBig");
+  std::vector<OggPage> pages = paginate(tags, first.serial, first.seq + 1);
+  Bytes head(headEnd);
+  if (!readAt(fd, 0, head.data(), head.size())) return tr("tags.unreadable");
+  for (const OggPage& pg : pages) putOggPage(head, pg);
+  int delta = int(pages.size()) - oldPages;
+  if (delta == 0 && head.size() == pos) return inPlace(fd, 0, head);
+  if (delta == 0) return rewrite(path, fd, head, pos);
+  return rewriteOgg(path, fd, head, pos, first.serial, delta);
+}
+
 }  // namespace
 
 bool canWriteTags(const std::string& path) {
   std::string x = extOf(path);
-  return x == "flac" || x == "mp3" || x == "m4a" || x == "m4b" || x == "mp4" || x == "aac";
+  return x == "flac" || x == "mp3" || x == "m4a" || x == "m4b" || x == "mp4" || x == "aac" || x == "opus";
 }
 
 std::string writeTags(const std::string& path, const TagChanges& c) {
@@ -604,6 +828,7 @@ std::string writeTags(const std::string& path, const TagChanges& c) {
   if (!got) why = tr("tags.empty");
   else if (x == "flac") why = flac(path, fd, c);
   else if (x == "mp3") why = id3(path, fd, c);
+  else if (x == "opus") why = opus(path, fd, c);
   else if (!memcmp(h + 4, "ftyp", 4)) why = mp4(path, fd, c);
   else why = tr("tags.thisKind", {{"ext", x}});  // ADTS .aac has no tags of this kind
   close(fd);

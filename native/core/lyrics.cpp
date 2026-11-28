@@ -302,6 +302,18 @@ std::vector<LyricLine> parseLrc(const std::string& text) {
   return out;
 }
 
+// Ogg (Opus, Vorbis): the comment header near the file's start (a writer puts its words before any
+// picture, so the first 256 KB hold them even with a big cover; a page boundary later on is no matter)
+std::string ogg(FILE* f) {
+  std::vector<uint8_t> b(256 << 10);
+  b.resize(fread(b.data(), 1, b.size(), f));
+  for (size_t i = 0; i + 8 < b.size(); i++) {
+    size_t skip = !memcmp(&b[i], "OpusTags", 8) ? 8 : !memcmp(&b[i], "\x03vorbis", 7) ? 7 : 0;
+    if (skip) return vorbis(std::vector<uint8_t>(b.begin() + long(i + skip), b.end()));
+  }
+  return "";
+}
+
 std::string embeddedLyrics(const std::string& path) {
   std::string ext = lowerExt(path), text;
   FILE* f = fopen(path.c_str(), "rb");
@@ -309,6 +321,7 @@ std::string embeddedLyrics(const std::string& path) {
   if (ext == "flac") text = flac(f);
   else if (ext == "m4a" || ext == "mp4" || ext == "aac") text = mp4(f);
   else if (ext == "mp3") text = id3(f);
+  else if (ext == "opus" || ext == "ogg" || ext == "oga") text = ogg(f);
   fclose(f);
   return trim(text);
 }

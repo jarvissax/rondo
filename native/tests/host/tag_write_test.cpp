@@ -27,7 +27,18 @@ static long sizeOf(const std::string& p) {
   struct stat st;
   return stat(p.c_str(), &st) == 0 ? long(st.st_size) : -1;
 }
-static bool decodes(const std::string& p) { return run("ffmpeg -v error -xerror -i '" + p + "' -f null -"); }
+// every page's checksum checked too (an Ogg file whose pages were renumbered)
+static bool decodes(const std::string& p) { return run("ffmpeg -v error -xerror -err_detect crccheck -i '" + p + "' -f null -"); }
+static std::string slurp(const std::string& p) {
+  std::string out;
+  if (FILE* f = fopen(p.c_str(), "rb")) {
+    char b[4096];
+    size_t n;
+    while ((n = fread(b, 1, sizeof(b), f)) > 0) out.append(b, n);
+    fclose(f);
+  }
+  return out;
+}
 
 int main() {
   char tmpl[] = "/tmp/rondo-tags-XXXXXX";
@@ -47,6 +58,7 @@ int main() {
       {"bare.mp3", tone + "-write_id3v1 0 -id3v2_version 0 '" + dir + "/bare.mp3'"},
       {"front.m4a", tone + "-c:a aac -movflags +faststart -metadata title=Tone -metadata artist=Tester '" + dir + "/front.m4a'"},
       {"end.m4a", tone + "-c:a aac -metadata title=Tone -metadata artist=Tester '" + dir + "/end.m4a'"},
+      {"tags.opus", tone + "-c:a libopus -metadata title=Tone -metadata artist=Tester '" + dir + "/tags.opus'"},
   };
   for (const Case& c : cases) {
     std::string p = dir + "/" + c.name;
@@ -102,6 +114,37 @@ int main() {
       check(decodes(p), "still plays");
     } else {
       check(false, "song.m4a made by ffmpeg");
+    }
+  }
+  // a YouTube Music download since 4.3: an .opus from ffmpeg, its cover big enough (over 64 KB) that the
+  // comment header takes two pages, so every page after it is renumbered
+  {
+    std::string p = dir + "/song.opus", jpg = dir + "/big.jpg";
+    if (run(tone + "-c:a libopus '" + p + "'") &&
+        run("ffmpeg -y -f lavfi -i 'nullsrc=s=900x900,geq=random(1)*255:128:128' -frames:v 1 -q:v 2 '" + jpg + "'")) {
+      std::string cover = slurp(jpg);
+      TagChanges ch;
+      ch.title = "Air Born", ch.artist = "Camel", ch.albumArtist = "Camel", ch.album = "Moonmadness", ch.year = 1976, ch.track = 6, ch.trackTotal = 7;
+      ch.comment = "https://music.youtube.com/watch?v=KNJGkyCqtTU", ch.cover = cover, ch.lyrics = lyrics;
+      std::string why = writeTags(p, ch);
+      check(why.empty() && cover.size() > 70000, "an Opus download's tags and cover saved (" + std::to_string(cover.size()) + " byte cover)" + (why.empty() ? "" : " (" + why + ")"));
+      Tags t = readTags(p.c_str());
+      check(t.title == "Air Born" && t.track == 6 && t.year == 1976 && t.albumArtist == "Camel" && t.album == "Moonmadness", "they read back, the cover after them");
+      check(t.durationSec == 3, "its length (" + std::to_string(t.durationSec) + " s)");
+      check(embeddedLyrics(p) == lyrics, "its lyrics");
+      check(run("ffprobe -v error -select_streams v -show_entries stream=codec_name:stream_disposition=attached_pic -of csv=p=0 '" + p + "' | grep -q 'mjpeg,1'"),
+            "ffprobe sees the cover as its picture");
+      check(run("ffprobe -v error -show_entries stream_tags=comment,track -of csv=p=0 '" + p + "' | grep -q 'music.youtube.com'"), "its link");
+      check(decodes(p), "still plays, every page's checksum right");
+      // its cover taken out again by a new one, small: back to one page, renumbered the other way
+      TagChanges small;
+      small.cover = slurp(dir + "/cover.jpg");
+      why = writeTags(p, small);
+      t = readTags(p.c_str());
+      check(why.empty() && t.title == "Air Born" && embeddedLyrics(p) == lyrics && decodes(p), "a smaller cover: the rest kept, still plays");
+      check(sizeOf(p) < long(cover.size()), "the big cover gone (" + std::to_string(sizeOf(p)) + " bytes)");
+    } else {
+      check(false, "song.opus made by ffmpeg");
     }
   }
   check(!writeTags(dir + "/none.ogg", TagChanges()).empty(), "an Ogg file: refused, not broken");
