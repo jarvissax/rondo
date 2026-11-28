@@ -12,8 +12,12 @@ export const DASH_VIDEO_ITAGS = [136, 135, 134] as const;
 export const AUDIO_ITAG = 140;
 // YouTube's Opus in WebM (about 130-160 kb/s): what the Y1 plays songs as since 2.0.0, falling back to 140
 export const OPUS_ITAG = 251;
+// YouTube Music Premium's (about 256 kb/s): Opus in WebM and AAC, offered only to a Premium account's
+// cookies (YTDLP_USE_COOKIES=1); a Rondo since 4.4 takes them first when they're there
+export const PREMIUM_OPUS_ITAG = 774;
+export const PREMIUM_AAC_ITAG = 141;
 export const FALLBACK_ITAG = 18;
-const WANTED = new Set<number>([...DASH_VIDEO_ITAGS, AUDIO_ITAG, OPUS_ITAG]);
+const WANTED = new Set<number>([...DASH_VIDEO_ITAGS, AUDIO_ITAG, OPUS_ITAG, PREMIUM_OPUS_ITAG, PREMIUM_AAC_ITAG]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const SAFETY_MS = 10 * 60 * 1000;
 

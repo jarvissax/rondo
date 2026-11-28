@@ -41,6 +41,15 @@ describe("parseYtdlp", () => {
     expect(parseYtdlp("dQw4w9WgXcQ", onlyDrc).formats.get(140)?.url).toMatch(/n=drc$/);
   });
 
+  it("keeps Premium's 774 (Opus) and 141 (AAC) when a Premium account's cookies get them", () => {
+    const f251 = fixture.formats.find((f: { format_id: string }) => f.format_id === "251");
+    const f140 = fixture.formats.find((f: { format_id: string }) => f.format_id === "140");
+    const premium = { ...fixture, formats: [...fixture.formats, { ...f251, format_id: "774", tbr: 256, url: f251.url + "&itag=774" }, { ...f140, format_id: "141", tbr: 256, url: f140.url + "&itag=141" }] };
+    const v = parseYtdlp("dQw4w9WgXcQ", premium);
+    expect(v.formats.get(774)).toMatchObject({ mimeType: "audio/webm", codecs: "opus", bitrate: 256000 });
+    expect(v.formats.get(141)).toMatchObject({ mimeType: "audio/mp4", codecs: "mp4a.40.2" });
+  });
+
   it("throws when nothing usable is there", () => {
     expect(() => parseYtdlp("dQw4w9WgXcQ", { formats: [] })).toThrow();
   });
