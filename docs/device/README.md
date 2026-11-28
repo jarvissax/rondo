@@ -237,6 +237,14 @@ The 1.0.x firmware keeps Android's Java layer, with Rondo as its only app with a
 - **Battery:** there's no fuel gauge (`/sys/devices/platform/battery_meter/FG_*` all read 0).
   `/sys/class/power_supply/battery/BatteryAverageCurrent` (mA) is the only current reading, and on
   USB it shows the charging current, so measure discharge unplugged (adb over Wi-Fi).
+- **USB is device-only** (Nov 28): no USB host (OTG), so no USB DAC, drive or keyboard can be plugged
+  in. The stock kernel's controller driver (`mt_usb` over MUSB) is built with its gadget side alone:
+  `/proc/kallsyms` has `musb_g_*` and `musb_gadget_*` but none of MUSB's host functions, no EHCI/OHCI,
+  and `/sys/bus/usb/devices` is empty (no root hub), although the generic USB core, hub, usb-storage
+  and HID drivers are built in. The driver forces a B-session (device) with IDDIG faked valid, VBUS
+  goes only to the MT6323 (charger detection), and the kernel has no VBUS-drive control, so there is
+  no sign of a 5 V output for a device either. Host mode would need another kernel and, for power, a
+  self-powered device or a powered adapter; whether the board's USB-C wiring allows it is unknown.
 
 ## Audio
 
