@@ -1968,7 +1968,7 @@
       "other": "{count} albums couldn’t be looked up"
     },
     "fill.albumsNotFound": {
-      "one": "{count} album weren’t found",
+      "one": "{count} album wasn’t found",
       "other": "{count} albums weren’t found"
     },
     "fill.andMoreSaved": {

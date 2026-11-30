@@ -16,14 +16,17 @@ const splashGone = () => document.getElementById('splash')?.remove();
 // the language first (the page's words); while the Rondo can't be reached, the offline screen in English
 const [retry, setRetry] = createSignal<(() => void) | null>(null);
 let offline = null as (() => void) | null;
-await loadLang(() => new Promise<void>((resolve) => {
-  splashGone();
-  if (!offline) offline = render(() => <Offline retry={() => retry()?.()} />, root);
-  setRetry(() => resolve);
-  setScreen('offline');
-}));
-offline?.();
-start();
-render(() => <App retry={() => void boot()} />, root);
-// the splash stays until the first answer decides between pairing, offline and the app
-void boot().finally(splashGone);
+async function main() {  // not top-level await: the build targets ES2020
+  await loadLang(() => new Promise<void>((resolve) => {
+    splashGone();
+    if (!offline) offline = render(() => <Offline retry={() => retry()?.()} />, root);
+    setRetry(() => resolve);
+    setScreen('offline');
+  }));
+  offline?.();
+  start();
+  render(() => <App retry={() => void boot()} />, root);
+  // the splash stays until the first answer decides between pairing, offline and the app
+  void boot().finally(splashGone);
+}
+void main();

@@ -32,19 +32,20 @@ export function openOrganize() {
   const [busy, setBusy] = createSignal(false);
   let open = true;
 
-  // what's been picked, as POST /api/organize takes it
-  const names = () => {
+  // what's been picked, as POST /api/organize takes it (the lookup and picks just set are passed in:
+  // a signal read in the same tick as its write still gives the old value)
+  const names = (lk = lookup(), pk = pick()) => {
     const out: Record<string, { name: string; years?: string }> = {};
-    for (const m of lookup()?.matches || []) { const f = m.found[pick()[m.title.key] ?? -1]; if (f) out[m.title.key] = { name: f.name, years: f.years }; }
+    for (const m of lk?.matches || []) { const f = m.found[pk[m.title.key] ?? -1]; if (f) out[m.title.key] = { name: f.name, years: f.years }; }
     return out;
   };
-  const takePicks = (lk: Lookup | null | undefined) => { const p: Record<string, number> = {}; for (const m of lk?.matches || []) p[m.title.key] = m.pick; setPick(p); };
+  const takePicks = (lk: Lookup | null | undefined) => { const p: Record<string, number> = {}; for (const m of lk?.matches || []) p[m.title.key] = m.pick; setPick(p); return p; };
   // the plan again with the names picked (what moves where changes with them)
   let replanning = 0;
-  const replan = async () => {
+  const replan = async (n = names()) => {
     const mine = ++replanning;
     try {
-      const p = await post<PlanCounts>('/api/organize/plan', { names: names() }, { timeout: 60000 });
+      const p = await post<PlanCounts>('/api/organize/plan', { names: n }, { timeout: 60000 });
       if (mine === replanning && open) setPlan((cur) => (cur ? { ...cur, ...p } : cur));
     } catch (e) { if (!isPairing(e)) toast(t('organize.couldntReplan', { reason: reason(e) }), 'err'); }
   };
@@ -55,7 +56,7 @@ export function openOrganize() {
       let lk: Lookup;
       try { lk = await get<Lookup>('/api/organize/lookup'); } catch { continue; }
       setLookup(lk);
-      if (!lk.running) { takePicks(lk); return replan(); }
+      if (!lk.running) return replan(names(lk, takePicks(lk)));
     }
   };
   const follow = async () => {
@@ -77,10 +78,10 @@ export function openOrganize() {
     if (p.status.running) return follow();
     setPlan(p);
     setLookup(p.lookup ?? null);
-    takePicks(p.lookup);
+    const earlier = names(p.lookup, takePicks(p.lookup));
     setStage('plan');
     if (p.lookup?.running) void followLookup();
-    else if (Object.keys(names()).length) void replan();  // a lookup made earlier: its picks in the plan
+    else if (Object.keys(earlier).length) void replan(earlier);  // a lookup made earlier: its picks in the plan
   })();
 
   const kindName = (k: string) => ({ song: t('organize.kind.song'), video: t('organize.kind.video'), lyrics: t('organize.kind.lyrics'), subtitles: t('organize.kind.subtitles'), cover: t('organize.kind.cover') } as Record<string, string>)[k] || k;
@@ -189,7 +190,7 @@ export function openOrganize() {
                     <div class="org-pick">
                       <div class="org-to">{titleWithYears(m().title.name, m().title.years)}<Show when={m().title.series}>{' '}<span class="org-sub">{t('organize.episodes', { count: m().title.files })}</span></Show></div>
                       <label class="select"><span class="sr-only">{t('organize.nameIt')}</span>
-                        <select onChange={(e) => { const v = Number(e.currentTarget.value), k = m().title.key; setPick((p) => ({ ...p, [k]: v })); void replan(); }}>
+                        <select onChange={(e) => { const v = Number(e.currentTarget.value), k = m().title.key; const next = { ...pick(), [k]: v }; setPick(next); void replan(names(lookup(), next)); }}>
                           <For each={m().found} keyed={false}>{(f, i) => <option value={i} selected={i === (pick()[m().title.key] ?? -1)}>{titleWithYears(f().name, f().years)}{f().detail ? ` · ${f().detail}` : ''}</option>}</For>
                           <option value="-1" selected={(pick()[m().title.key] ?? -1) < 0}>{m().failed ? t('organize.couldntLookUp') : m().found.length ? t('organize.leave') : t('organize.notFound')}</option>
                         </select><Icon name="down" />

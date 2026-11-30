@@ -39,8 +39,8 @@ export default defineConfig({
     cssCodeSplit: false,
     modulePreload: false,
     assetsInlineLimit: 0,
-    rollupOptions: {
-      output: { entryFileNames: 'app.js', assetFileNames: 'app.css', inlineDynamicImports: true },
+    rolldownOptions: {
+      output: { entryFileNames: 'app.js', assetFileNames: 'app.css', codeSplitting: false },
     },
   },
   server: {

@@ -97,10 +97,10 @@ async function doSearch(q: string) {
   try { const res = await get<{ items?: RssShow[] }>(`/api/rss/search?q=${encodeURIComponent(q)}`, { timeout: 45000 }); setSearch({ q, items: res.items || [] }); }
   catch (e) { if (!isPairing(e)) setSearch({ q, items: [], error: e }); }
 }
-async function loadTop() {
+async function loadTop(g = genre()) {  // g: the category just picked (genre() gives it only next tick)
   setRssView('top');
   setTop({ items: [], loading: true });
-  try { const res = await get<{ items?: RssShow[] }>(`/api/rss/top${genre() ? `?genre=${genre()}` : ''}`, { timeout: 45000 }); setTop({ items: res.items || [] }); }
+  try { const res = await get<{ items?: RssShow[] }>(`/api/rss/top${g ? `?genre=${g}` : ''}`, { timeout: 45000 }); setTop({ items: res.items || [] }); }
   catch (e) { if (!isPairing(e)) setTop({ items: [], error: e }); }
 }
 function back() {
@@ -251,7 +251,7 @@ export function RssPart() {
                 <div class="pod-tools">
                   <h2 class="pod-h">{t('rss.topIn', { country: countryName(st().country) })}</h2>
                   <label class="select"><span class="sr-only">{t('rss.category')}</span>
-                    <select aria-label={t('rss.category')} onChange={(e) => { setGenre(+e.currentTarget.value); void loadTop(); }}>
+                    <select aria-label={t('rss.category')} onChange={(e) => { const g = +e.currentTarget.value; setGenre(g); void loadTop(g); }}>
                       <For each={GENRES}>{([id, key]) => <option value={id} selected={id === genre()}>{t('rss.genre.' + key)}</option>}</For>
                     </select><Icon name="down" />
                   </label>

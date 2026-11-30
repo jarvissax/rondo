@@ -89,7 +89,8 @@ function start(id: number) {
     loaded = e.loaded;
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; update(id, { loaded }); });
   };
-  const finish = (change: Partial<Upload>) => { xhrs.delete(id); update(id, change); pump(); };
+  // the next file once this one's change is in (a store read in the same tick still sees "uploading")
+  const finish = (change: Partial<Upload>) => { xhrs.delete(id); update(id, change); queueMicrotask(pump); };
   xhr.onload = () => {
     let data: { path?: string; error?: string } | null = null;
     try { data = JSON.parse(xhr.responseText); } catch { /* none */ }
@@ -185,7 +186,7 @@ export function UploadsPanel() {
                   <button class="ib ib-sm" type="button" aria-label={going(u()) ? t('common.cancelName', { name: u().name }) : t('upload.removeName', { name: u().name })}
                     onClick={() => (going(u()) ? cancel(u()) : setUploads((l) => l.filter((x) => x.id !== u().id)))}><Icon name="close" /></button>
                 }>
-                  <button class="ib ib-sm" type="button" aria-label={t('upload.retryName', { name: u().name })} onClick={() => { update(u().id, { status: 'queued', loaded: 0 }); pump(); }}><Icon name="refresh" /></button>
+                  <button class="ib ib-sm" type="button" aria-label={t('upload.retryName', { name: u().name })} onClick={() => { update(u().id, { status: 'queued', loaded: 0 }); queueMicrotask(pump); }}><Icon name="refresh" /></button>
                 </Show>
                 <span class={['up-meta', meta(u()).cls]}>{meta(u()).text}</span>
                 <Show when={u().status === 'uploading'}><div class="meter"><span style={{ '--p': `${((u().loaded / u().size) * 100).toFixed(1)}%` }} /></div></Show>
