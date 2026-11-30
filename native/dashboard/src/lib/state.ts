@@ -24,7 +24,10 @@ export type Status = {
   [k: string]: unknown;
 };
 
-export const [session, setSession] = createSignal<string | null>(store.get('rondo_session'));
+// the pairing's session: a plain value (every request reads it, in effects too; nothing redraws by it)
+let sessionNow: string | null = store.get('rondo_session');
+export const session = () => sessionNow;
+const setSession = (v: string | null) => { sessionNow = v; };
 export type Screen = 'splash' | 'pair' | 'offline' | 'app';
 export const [screen, setScreen] = createSignal<Screen>('splash');
 export const [offlineNote, setOfflineNote] = createSignal('');

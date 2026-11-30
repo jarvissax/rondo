@@ -1,6 +1,6 @@
 // Audiobooks (Library › Audiobooks on the Rondo: shell/books.h): the books with where each is, a book's
 // chapters and bookmarks, its speed; uploads into Audiobooks/ (files, or a folder as it is)
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 import { api, get, isPairing, reason } from '../../lib/api';
 import { setBookSpeeds } from '../../lib/cache';
 import { fileName, fmtTime, fold } from '../../lib/format';
@@ -69,7 +69,7 @@ export function booksSummary() {
 }
 
 export function BooksView() {
-  createEffect(() => openBook(), (k) => { if (!books() || (k && detail()?.key !== k)) void loadBooks(); });
+  onSettled(() => { if (!books() || openBook()) void loadBooks(); });
   return (
     <Show when={books()} fallback={
       <Show when={booksError()} fallback={<For each={[1, 2, 3]}>{() => <div class="lib-skel" />}</For>}>
@@ -82,7 +82,7 @@ export function BooksView() {
 }
 
 function Row(props: { b: Book }) {
-  const open = () => { setOpenBook(props.b.key); setDetail(null); };
+  const open = () => { setOpenBook(props.b.key); setDetail(null); void loadBooks(); };
   return (
     <div class={['song', 'bk-row', { 'is-playing': !!props.b.playing }]} role="listitem" onClick={(e) => { if (!(e.target as Element).closest('button')) open(); }}>
       <Art url={coverUrl(props.b, 96)} glyph="book" lazy />
