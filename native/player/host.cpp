@@ -146,6 +146,14 @@ void PlayerHost::setVolumeLimit(int limit) {
   int32_t v = limit;
   send(kVolumeLimit, &v, 4);
 }
+void PlayerHost::absoluteBt(bool on) {
+  int32_t v = on ? 1 : 0;
+  send(kAbsoluteBt, &v, 4);
+}
+void PlayerHost::absoluteStep(int step) {
+  int32_t v = step;
+  send(kAbsoluteStep, &v, 4);
+}
 void PlayerHost::playVideo(const std::string& soundPath, const std::vector<std::string>& picturePaths) {
   if (onReplace) onReplace();
   queue_ = {soundPath};

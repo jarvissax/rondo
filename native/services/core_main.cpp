@@ -523,6 +523,7 @@ void runCore(int sock, CoreState* shm) {
       case kBtSearch: bt.search(len && p[0]); break;
       case kBtPair: bt.pair(std::string(reinterpret_cast<const char*>(p), len)); break;
       case kBtConnect: bt.connect(std::string(reinterpret_cast<const char*>(p), len)); break;
+      case kBtVolume: if (len) bt.setVolume(p[0]); break;
       case kBtDisconnect: bt.disconnect(std::string(reinterpret_cast<const char*>(p), len)); break;
       case kBtForget: bt.forget(std::string(reinterpret_cast<const char*>(p), len)); break;
       case kApiConfigure: {

@@ -222,6 +222,41 @@ std::string bluetoothState() {
   return tr("common.on");
 }
 
+// Synced volume (AVRCP 1.4 absolute volume, rondo-core asks the headphones): their own volume is the
+// Y1's Bluetooth step. The player sends them the music whole and keeps the step (shown, saved, limited
+// as ever); here a step it takes (the wheel, the dashboard) goes to the headphones, and a volume their
+// buttons set comes back as a step. 13 steps on the Y1, 0-127 on the headphones.
+int stepToAbs(int step) { return (step * 127 + 6) / 13; }
+int absToStep(int v) { return (v * 13 + 63) / 127; }
+void syncVolume(const CoreState& s) {
+  static bool synced = false;
+  static uint32_t heard = 0;
+  static int sent = -1;
+  PlayerState p = g_player.state();
+  bool now = s.btSynced && !p.fmOn;
+  if (now != synced) {
+    synced = now;
+    g_player.absoluteBt(now);
+    heard = s.btAbsSerial;
+    sent = -1;
+    return;  // the step the player keeps for them is sent on the next pass (its state has it by then)
+  }
+  if (!synced) return;
+  if (s.btAbsSerial != heard) {  // the headphones said their volume (their buttons, or ours taken)
+    heard = s.btAbsSerial;
+    int step = absToStep(s.btAbsVolume);
+    if (sent >= 0 && step != sent && step != p.volume) {
+      sent = step;
+      g_player.absoluteStep(step);
+    }
+    return;
+  }
+  if (p.volume != sent) {  // just synced (they take the Y1's level), or the wheel or the dashboard moved it
+    sent = p.volume;
+    g_core.btVolume(stepToAbs(p.volume));
+  }
+}
+
 // From the loop: a headset's buttons (AVRCP, as 1.0.x's media session took them) and, as Android's
 // "becoming noisy", a pause when the headphones music played on go away.
 void bluetoothTick() {
@@ -240,6 +275,7 @@ void bluetoothTick() {
       default: break;
     }
   }
+  syncVolume(s);
   bool connected = false;
   for (int i = 0; i < s.btCount; i++) connected |= s.bt[i].a2dp == 2;
   if (connected != wasConnected && kBtLog)

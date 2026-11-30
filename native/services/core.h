@@ -58,6 +58,10 @@ struct CoreState {
   int32_t btCount;
   uint32_t btKeySerial;  // a headset's button (AVRCP): the operation in btKey, the serial moves on
   int32_t btKey;
+  // Synced volume (AVRCP 1.4 absolute volume): btSynced 1 while the headphones take their volume from the
+  // Y1 and say it back; btAbsVolume theirs (0-127), btAbsSerial moving on each time they say it
+  int32_t btSynced, btAbsVolume;
+  uint32_t btAbsSerial;
   BtDevice bt[kMaxBtDevices];  // paired ones and found ones, in the order they came
   // A download to a file (Software update's bundle): 0 none, 1 running, 2 done, 3 failed
   int32_t downloadState;
@@ -92,6 +96,7 @@ class CoreHost {
   void btSearch(bool on);
   void btPair(const std::string& address);
   void btConnect(const std::string& address);
+  void btVolume(int volume);  // the synced headphones' volume, 0-127 (CoreState::btSynced)
   void btDisconnect(const std::string& address);
   void btForget(const std::string& address);
 

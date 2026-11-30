@@ -322,10 +322,16 @@ class Engine {
   int16_t buffers_[kBuffers][kBufferFrames * 2];
   int next_ = 0;
   int volume_ = 0, volumeMax_ = 13;  // MediaTek's STREAM_MUSIC has 13 steps (the policy's index max, Nov 7)
+  // Bluetooth headphones with their volume synced (kAbsoluteBt): the A2DP output at the full step, and
+  // absStep_ the headphones' own volume, the step the UI shows and the wheel moves
+  bool absBt_ = false;
+  int absStep_ = 0;
   // Settings › Sound › Volume limit (the iPod's): no step above it, on any output, however it is asked
   // for; kept in <data>/volume-limit so it holds from the first moment after a start
   int volumeLimit_ = 13;
   void setVolumeLimit(int limit);
+  void absoluteBt(bool on);
+  void absoluteStep(int step);
   // Each output's music volume, kept as Android's AudioService kept it (volume_music_speaker and the
   // rest): without Android the policy forgets it at every boot
   std::string volumesFile_;
@@ -847,6 +853,16 @@ void Engine::command(const std::vector<uint8_t>& m) {
       int32_t limit = i32at(0);
       pthread_mutex_unlock(&mu_);
       setVolumeLimit(limit);
+      pthread_mutex_lock(&mu_);
+      publish();
+      break;
+    }
+    case kAbsoluteBt:
+    case kAbsoluteStep: {
+      int32_t v = i32at(0);
+      pthread_mutex_unlock(&mu_);
+      if (type == kAbsoluteBt) absoluteBt(v != 0);
+      else absoluteStep(v);
       pthread_mutex_lock(&mu_);
       publish();
       break;
@@ -1481,9 +1497,17 @@ void Engine::applyFade(int16_t* b, int frames) {
   }
 }
 
+bool isA2dp(audio_devices_t d) {
+  return d & (AUDIO_DEVICE_OUT_BLUETOOTH_A2DP | AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_HEADPHONES | AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_SPEAKER);
+}
+
 void Engine::readVolume() {
   using android::AudioSystem;
   audio_devices_t device = volumeDevice();
+  if (absBt_ && !fmOnOutput_ && isA2dp(device)) {  // synced headphones: their own volume
+    volume_ = absStep_;
+    return;
+  }
   int index = 0;
   if (AudioSystem::getStreamVolumeIndex(AUDIO_STREAM_MUSIC, &index, device) == 0) volume_ = index;
 }
@@ -1493,6 +1517,11 @@ void Engine::changeVolume(int delta) {
   audio_devices_t device = volumeDevice();
   readVolume();
   int index = std::max(0, std::min(std::min(volumeMax_, volumeLimit_), volume_ + delta));
+  if (absBt_ && !fmOnOutput_ && isA2dp(device)) {  // synced headphones: the step is theirs (the UI sends it them)
+    volume_ = absStep_ = index;
+    saveVolume(AUDIO_DEVICE_OUT_BLUETOOTH_A2DP, index);
+    return;
+  }
   if (AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, index, device) == 0) {
     volume_ = index;
     if (!fmOnOutput_) saveVolume(device, index);
@@ -1533,6 +1562,34 @@ void Engine::restoreVolumes() {
     if (index >= 0 && index <= volumeMax_)
       AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, std::min(index, volumeLimit_), audio_devices_t(device));
   fclose(f);
+  if (absBt_) AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, volumeMax_, AUDIO_DEVICE_OUT_BLUETOOTH_A2DP);  // synced headphones: whole
+}
+
+// Bluetooth headphones whose volume is synced with the Y1's (AVRCP 1.4 absolute volume: rondo-core asks
+// them, the UI turns this on): the music goes to them whole, and the A2DP step, still the one saved and
+// shown, becomes their own volume, which the UI sends them as it moves. Off: the step on the signal again.
+void Engine::absoluteBt(bool on) {
+  using android::AudioSystem;
+  const audio_devices_t a2dp = AUDIO_DEVICE_OUT_BLUETOOTH_A2DP;
+  if (on && !absBt_) {
+    int index = 0;
+    if (AudioSystem::getStreamVolumeIndex(AUDIO_STREAM_MUSIC, &index, a2dp) != 0) index = 0;
+    absStep_ = std::max(0, std::min(index, volumeLimit_));
+    absBt_ = true;
+    AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, volumeMax_, a2dp);
+  } else if (!on && absBt_) {
+    absBt_ = false;
+    AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, absStep_, a2dp);
+  }
+  readVolume();
+}
+
+// a step the synced headphones' own buttons set (their volume, as a step)
+void Engine::absoluteStep(int step) {
+  if (!absBt_) return;
+  absStep_ = std::max(0, std::min(step, std::min(volumeMax_, volumeLimit_)));
+  saveVolume(AUDIO_DEVICE_OUT_BLUETOOTH_A2DP, absStep_);
+  readVolume();
 }
 
 void Engine::setVolumeLimit(int limit) {
@@ -1543,11 +1600,13 @@ void Engine::setVolumeLimit(int limit) {
                             AUDIO_DEVICE_OUT_BLUETOOTH_A2DP, AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_HEADPHONES,
                             AUDIO_DEVICE_OUT_BLUETOOTH_A2DP_SPEAKER}) {
     int index = 0;
+    if (absBt_ && isA2dp(d)) continue;  // synced headphones: the signal stays whole, their own volume comes down below
     if (AudioSystem::getStreamVolumeIndex(AUDIO_STREAM_MUSIC, &index, d) == 0 && index > volumeLimit_) {
       AudioSystem::setStreamVolumeIndex(AUDIO_STREAM_MUSIC, volumeLimit_, d);
       if (!fmOnOutput_) saveVolume(d, volumeLimit_);
     }
   }
+  if (absBt_ && absStep_ > volumeLimit_) absStep_ = volumeLimit_, saveVolume(AUDIO_DEVICE_OUT_BLUETOOTH_A2DP, absStep_);
   if (fmVolume_ > volumeLimit_) fmVolume_ = volumeLimit_;
   if (fmSpeakerVolume_ > volumeLimit_) fmSpeakerVolume_ = volumeLimit_;
   readVolume();

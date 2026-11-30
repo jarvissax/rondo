@@ -35,6 +35,8 @@ class Bluetooth {
   void connect(const std::string& address);
   void disconnect(const std::string& address);
   void forget(const std::string& address);
+  // the synced headphones' volume (0-127): AVRCP SetAbsoluteVolume
+  void setVolume(int volume);
 
  private:
   struct Dev {
@@ -100,6 +102,33 @@ class Bluetooth {
   int64_t autoConnectAt_ = 0;
   uint32_t keySerial_ = 0;
   int key_ = 0;
+
+  // Synced volume: AVRCP 1.4's absolute volume, the Y1 as the controller, through mtkbt's raw command
+  // frames (0x205, answered by 0x206; docs/device/native.md). Once AVRCP is connected the headphones are
+  // asked which events they report; with EVENT_VOLUME_CHANGED they're synced: registered for it (their
+  // volume now, then each change their buttons make) and sent the Y1's (SetAbsoluteVolume).
+  struct Frame {
+    uint8_t ctype, pdu;
+    std::vector<uint8_t> params;
+  };
+  void avrcpConnected(uint8_t channel);
+  void avrcpGone();
+  void queueFrame(uint8_t ctype, uint8_t pdu, std::vector<uint8_t> params);
+  void nextFrame();
+  void onFrameAnswer(uint8_t* m, ssize_t n);
+  void registerVolume();
+  void syncTick(int64_t now);
+  std::deque<Frame> frames_;
+  bool frameOut_ = false;
+  int64_t frameAt_ = 0;
+  int avrcpChannel_ = -1;
+  uint8_t avrcpSeq_ = 0;
+  bool synced_ = false;
+  int absVol_ = 0;
+  uint32_t absSerial_ = 0;
+  int registered_ = 0;  // 0 not, 1 asked, 2 their volume came (INTERIM): a later answer is a change
+  bool changesCome_ = false;  // a CHANGED has come: no asking again every few seconds
+  int64_t registeredAt_ = 0;
 };
 
 }  // namespace rondo

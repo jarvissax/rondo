@@ -347,6 +347,7 @@ void Bluetooth::loop() {
     if (avrcp_ >= 0 && (p[3].revents & POLLIN) && (n = recv(avrcp_, m, kIlm, MSG_DONTWAIT)) >= 8) onAvrcp(m, n);
     // what never answered: a power change (15 s, as 1.0.x's switch waits), a search, a pairing, a connection
     int64_t now = nowMs();
+    syncTick(now);
     bool changed = false;
     if ((power_ == 1 || power_ == 3) && now - powerSince_ > 15000) power_ = power_ == 1 ? 0 : 2, changed = true;
     if (searching_ && now - searchSince_ > 90000) searching_ = false, changed = true;
@@ -443,6 +444,7 @@ void Bluetooth::onGap(uint8_t* m, ssize_t n) {
       publish();
       break;
     case 0x92:  // powered off
+      avrcpGone();
       power_ = 0;
       links_ = 0;
       searching_ = false;
@@ -626,6 +628,13 @@ void Bluetooth::onAvrcp(uint8_t* m, ssize_t n) {
     r[0x20] = m[0x20];  // the channel
     r[0x21] = 1;        // accepted
     sendAvrcp(0x1fb, r, 8);
+    avrcpConnected(m[0x20]);
+  } else if (id == 0x1f9 && n >= 0x24) {  // connected by mtkbt (result 0x1000: done)
+    if (u16(m, 0x22) == 0x1000) avrcpConnected(m[0x20]);
+  } else if (id == 0x200 || id == 0x201) {  // disconnected
+    avrcpGone();
+  } else if (id == 0x206) {
+    onFrameAnswer(m, n);
   } else if (id == 0x207 && n >= 0x2c) {
     uint16_t len = u16(m, 0x26);
     if (len == 3 && !(m[0x2b] & 0x80)) {  // a pass-through button, pressed
@@ -643,6 +652,123 @@ void Bluetooth::onAvrcp(uint8_t* m, ssize_t n) {
     if (len && len <= 200 && n >= 0x2a + len) memcpy(r + 0x2a, m + 0x2a, len);
     sendAvrcp(0x208, r, 0xd6);
   }
+}
+
+// ---- synced volume (AVRCP 1.4 absolute volume) ----
+
+void Bluetooth::setVolume(int volume) {
+  post([this, volume] {
+    if (!synced_) return;
+    uint8_t v = uint8_t(std::max(0, std::min(127, volume)));
+    for (Frame& f : frames_)  // one not sent yet: the newer volume instead
+      if (f.pdu == 0x50) {
+        f.params = {v};
+        return;
+      }
+    queueFrame(0x00, 0x50, {v});  // CONTROL SetAbsoluteVolume
+  });
+}
+
+void Bluetooth::avrcpConnected(uint8_t channel) {
+  avrcpGone();
+  avrcpChannel_ = channel;
+  queueFrame(0x01, 0x10, {0x03});  // STATUS GetCapabilities: the events they report
+}
+
+void Bluetooth::avrcpGone() {
+  bool was = synced_;
+  frames_.clear();
+  frameOut_ = false;
+  avrcpChannel_ = -1;
+  synced_ = false, registered_ = 0, changesCome_ = false;
+  if (was) {
+    fprintf(stderr, "rondo-core: Bluetooth: synced volume off (the headphones went)\n");
+    publish();
+  }
+}
+
+// A vendor-dependent AV/C command (Bluetooth SIG's company id, one packet) to the panel subunit
+void Bluetooth::queueFrame(uint8_t ctype, uint8_t pdu, std::vector<uint8_t> params) {
+  frames_.push_back({ctype, pdu, std::move(params)});
+  nextFrame();
+}
+
+void Bluetooth::nextFrame() {
+  if (frameOut_ || frames_.empty() || avrcpChannel_ < 0 || avrcpApi_ < 0) return;
+  static uint8_t r[kIlm];
+  Frame f = frames_.front();
+  frames_.pop_front();
+  std::vector<uint8_t> d = {0x00, 0x00, 0x19, 0x58, f.pdu, 0x00, uint8_t(f.params.size() >> 8), uint8_t(f.params.size())};
+  d.insert(d.end(), f.params.begin(), f.params.end());
+  memset(r, 0, kIlm);
+  r[0x20] = uint8_t(avrcpChannel_);
+  r[0x21] = ++avrcpSeq_;
+  r[0x22] = f.ctype;
+  r[0x23] = 9;  // the panel subunit
+  r[0x24] = 0;
+  uint16_t len = uint16_t(d.size());
+  memcpy(r + 0x26, &len, 2);
+  memcpy(r + 0x28, d.data(), d.size());
+  sendAvrcp(0x205, r, 0xd4);
+  frameOut_ = true;
+  frameAt_ = nowMs();
+  if (f.pdu == 0x31) registered_ = 1, registeredAt_ = frameAt_;
+  if (kBtLog) fprintf(stderr, "bt: avrcp frame out: ctype %u pdu 0x%02x\n", f.ctype, f.pdu);
+}
+
+void Bluetooth::registerVolume() { queueFrame(0x03, 0x31, {0x0d, 0, 0, 0, 0}); }  // NOTIFY: EVENT_VOLUME_CHANGED
+
+// The headphones' answer to a frame (0x206): its data from +0x28 (length at +0x26), read by the company
+// id it carries. The response type is taken to be at +0x24 (CHANGED 0x0d, INTERIM 0x0f), as MediaTek's
+// code reads; not yet seen on the Y1 (BT_LOG prints the answers), so a second answer to one
+// registration counts as a change too.
+void Bluetooth::onFrameAnswer(uint8_t* m, ssize_t n) {
+  frameOut_ = false;
+  if (kBtLog) {
+    fprintf(stderr, "bt: avrcp answer:");
+    for (ssize_t i = 0x20; i < n && i < 0x40; i++) fprintf(stderr, " %02x", m[i]);
+    fprintf(stderr, "\n");
+  }
+  uint16_t len = n >= 0x28 ? u16(m, 0x26) : 0;
+  const uint8_t* d = m + 0x28;
+  if (len > 200 || 0x28 + ssize_t(len) > n) len = 0;
+  size_t at = 0;
+  while (at + 7 <= len && !(d[at] == 0x00 && d[at + 1] == 0x19 && d[at + 2] == 0x58)) at++;
+  if (at + 7 > len) {
+    nextFrame();
+    return;
+  }
+  uint8_t pdu = d[at + 3];
+  size_t plen = size_t(d[at + 5]) << 8 | d[at + 6], p = at + 7;
+  if (p + plen > len) plen = len - p;
+  uint8_t kind = m[0x24] & 0x0f;
+  if (pdu == 0x10 && plen >= 2 && d[p] == 0x03) {  // the events they report
+    bool volume = false;
+    for (size_t i = 0; i < d[p + 1] && p + 2 + i < p + plen; i++) volume = volume || d[p + 2 + i] == 0x0d;
+    fprintf(stderr, "rondo-core: Bluetooth: the headphones %s synced volume\n", volume ? "have" : "don't have");
+    if (volume) registerVolume();
+  } else if ((pdu == 0x31 && plen >= 2 && d[p] == 0x0d) || (pdu == 0x50 && plen >= 1)) {
+    int v = (pdu == 0x31 ? d[p + 1] : d[p]) & 0x7f;
+    bool change = pdu == 0x31 && (kind == 0x0d || (kind != 0x0f && registered_ == 2));
+    if (pdu == 0x31 && !synced_) fprintf(stderr, "rondo-core: Bluetooth: synced volume on, the headphones at %d of 127\n", v);
+    if (pdu == 0x31) synced_ = true, registered_ = change ? 0 : 2;
+    if (change) changesCome_ = true;
+    absVol_ = v;
+    absSerial_++;
+    publish();
+    if (change) registerVolume();  // a notification is one change: asked again for the next
+  }
+  nextFrame();
+}
+
+// what never answered (3 s); and, until the headphones' changes are seen to come by themselves, asked
+// again every 3 s (each answer says their volume now: their buttons followed within seconds)
+void Bluetooth::syncTick(int64_t now) {
+  if (frameOut_ && now - frameAt_ > 3000) {
+    frameOut_ = false;
+    nextFrame();
+  }
+  if (synced_ && !changesCome_ && registered_ == 2 && !frameOut_ && frames_.empty() && now - registeredAt_ > 3000) registerVolume();
 }
 
 // Pairing or connecting: a search would stall it. With one running, A2DP's stream open timed out
@@ -763,8 +889,8 @@ void Bluetooth::save() {
 void Bluetooth::publish() {
   int power = power_;
   bool searching = searching_;
-  uint32_t serial = keySerial_;
-  int key = key_;
+  uint32_t serial = keySerial_, absSerial = absSerial_;
+  int key = key_, synced = synced_, absVol = absVol_;
   std::vector<BtDevice> list;
   for (const Dev& d : devs_) {
     if (!d.paired && !d.found && !d.pairing && !d.a2dp) continue;
@@ -782,6 +908,7 @@ void Bluetooth::publish() {
     s.btSearching = searching;
     s.btKeySerial = serial;
     s.btKey = key;
+    s.btSynced = synced, s.btAbsVolume = absVol, s.btAbsSerial = absSerial;
     s.btCount = int32_t(list.size());
     for (size_t i = 0; i < list.size(); i++) s.bt[i] = list[i];
   });

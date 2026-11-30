@@ -18,6 +18,7 @@ enum CoreCommand : uint32_t {
   kBtConnect,         // the address
   kBtDisconnect,      // the address
   kBtForget,          // the address
+  kBtVolume,          // u8: the synced headphones' volume, 0-127 (AVRCP SetAbsoluteVolume)
   kApiConfigure = 20,  // the server's base URL, the token, the cache's folder, the Rondo server, its token, the language, lang/ (zero bytes between)
   kApiGet,             // u32 request id, u32 cache ms, the path
   kApiPost,            // u32 request id, the full URL, a zero byte, the JSON body (no token: pairing)

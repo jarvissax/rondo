@@ -48,6 +48,11 @@ enum PlayerCommand : uint32_t {
   // (percent), then the paths
   kPlayBook,
   kSpeed,  // i32 percent (100: as recorded): spoken word faster or slower, its pitch kept (Sonic)
+  // Bluetooth headphones whose volume is synced (AVRCP 1.4 absolute volume, services/bluetooth.h): i32
+  // 1 on (the music goes to them whole; the A2DP step is their own volume, which the UI sends them),
+  // 0 off (the step back on the signal)
+  kAbsoluteBt,
+  kAbsoluteStep,  // i32 the step the headphones' own buttons set (synced)
   kFade,   // i32 ms: the sound fades out over that long and stays silent (the sleep timer pauses after); 0: back now
 };
 

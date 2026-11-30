@@ -114,6 +114,10 @@ void CoreHost::btSearch(bool on) {
 }
 void CoreHost::btPair(const std::string& a) { send(kBtPair, a.data(), uint32_t(a.size())); }
 void CoreHost::btConnect(const std::string& a) { send(kBtConnect, a.data(), uint32_t(a.size())); }
+void CoreHost::btVolume(int volume) {
+  uint8_t v = uint8_t(std::max(0, std::min(127, volume)));
+  send(kBtVolume, &v, 1);
+}
 void CoreHost::btDisconnect(const std::string& a) { send(kBtDisconnect, a.data(), uint32_t(a.size())); }
 void CoreHost::btForget(const std::string& a) { send(kBtForget, a.data(), uint32_t(a.size())); }
 
