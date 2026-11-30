@@ -106,11 +106,16 @@ export async function boot(): Promise<void> {
   onBooted?.();
 }
 
+// what pages kept, forgotten when the browser pairs again (registered by each page module)
+const forgetters: (() => void)[] = [];
+export const onPairAgain = (f: () => void) => { forgetters.push(f); };
+
 // a new pairing: a booted page asks again for what it had (the Rondo or its dashboard restarted)
 export function paired(newSession: string) {
   setSession(newSession);
   store.set('rondo_session', newSession);
   if (booted) {
+    for (const f of forgetters) f();
     setPairing((n) => n + 1);
     setScreen('app');
     startPolling();

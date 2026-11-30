@@ -1,7 +1,7 @@
 // Artwork: a song's or video's (GET /api/art), a picture on the card (GET /api/photo), or YouTube's
 // through the Rondo (GET /api/thumb). The Y1 is slow, so a list's art loads when it nears the screen,
 // four at a time, a failed one tried again after 1.5, 4 and 10 s; it fades in over its glyph.
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, onSettled, Show } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 import { Icon } from './icons';
 
@@ -75,7 +75,10 @@ export function Art(props: { url: string | null | undefined; glyph?: string; cla
   };
 
   // the address can change while the element stays: the new picture then
-  createEffect(() => props.url, (u) => { start(u); return () => { if (el) { waiting.delete(el); io?.unobserve(el); } }; });
+  // (a memo: Solid 2 effects run again on every change upstream, even to the same address)
+  const want = createMemo(() => props.url || '');
+  createEffect(() => want(), (u) => start(u));
+  onSettled(() => () => { if (el) { waiting.delete(el); io?.unobserve(el); } });
 
   return (
     <span class={props.class ?? 'art'} style={props.style} ref={(node) => { el = node; }}>

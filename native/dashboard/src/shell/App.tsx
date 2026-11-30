@@ -4,7 +4,7 @@ import { createEffect, createMemo, For, Show } from 'solid-js';
 import { Dynamic } from '@solidjs/web';
 import type { JSX } from '@solidjs/web';
 import { t } from '../lib/i18n';
-import { badges, joining, online, route, screen, setRoute, status } from '../lib/state';
+import { badges, joining, online, pairing, route, screen, setRoute, status } from '../lib/state';
 import { playerAction } from '../lib/player';
 import { Art } from '../ui/art';
 import { Battery, BrandTile, Icon, Signal, Tile, type Brand } from '../ui/icons';
@@ -152,19 +152,8 @@ export function App(props: { retry: () => void }): JSX.Element {
         </div>
 
         <main class="main">
-          <For each={PAGES}>
-            {(n) => (
-              <Show when={route() === n.id}>
-                <Dynamic component={PAGE_VIEWS[n.id] ?? (() => <section class="view"><header class="vh"><h1>{n.label()}</h1></header></section>)} />
-              </Show>
-            )}
-          </For>
-          <Show when={route() === 'more'}>
-            <section class="view" aria-labelledby="h-more">
-              <header class="vh"><h1 id="h-more">{t('common.settings')}</h1></header>
-              <MoreRows />
-            </section>
-          </Show>
+          {/* a new pairing draws the page again, so it asks again for what it shows */}
+          <Show when={pairing() + 1} keyed>{(_n) => <Pages />}</Show>
         </main>
 
         <nav class="tabs" aria-label={t('nav.sections')}>
@@ -180,6 +169,27 @@ export function App(props: { retry: () => void }): JSX.Element {
       </div>
       <Sheet />
       <Toast />
+    </>
+  );
+}
+
+// the page the address names (More: the pages without a tab, on a phone)
+function Pages() {
+  return (
+    <>
+      <For each={PAGES}>
+        {(n) => (
+          <Show when={route() === n.id && n.id !== 'more'}>
+            <Dynamic component={PAGE_VIEWS[n.id] ?? (() => <section class="view"><header class="vh"><h1>{n.label()}</h1></header></section>)} />
+          </Show>
+        )}
+      </For>
+      <Show when={route() === 'more'}>
+        <section class="view" aria-labelledby="h-more">
+          <header class="vh"><h1 id="h-more">{t('common.settings')}</h1></header>
+          <MoreRows />
+        </section>
+      </Show>
     </>
   );
 }

@@ -33,7 +33,8 @@ function NowPlaying() {
   const p = createMemo(() => status()?.player ?? null);
   // the cover, and the card's colors from it (as the Rondo's Now Playing)
   const [art, setArt] = createSignal<{ src: string; c: string } | null>(null);
-  createEffect(() => p()?.art, (url) => {
+  const artUrl = createMemo(() => p()?.art || '');  // a memo: the same address doesn't ask again
+  createEffect(() => artUrl(), (url) => {
     if (!url) { setArt(null); return; }
     let live = true, tries = 0;
     const probe = new Image();

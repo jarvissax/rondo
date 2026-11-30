@@ -1,7 +1,13 @@
 // Each page by its #hash (the shell shows the one the address names)
 import type { Component } from 'solid-js';
+import { Bluetooth } from './Bluetooth';
 import { Overview } from './Overview';
+import { Radio } from './Radio';
+import { Wifi } from './Wifi';
 
 export const PAGES: Record<string, Component> = {
   overview: Overview,
+  wifi: Wifi,
+  bluetooth: Bluetooth,
+  radio: Radio,
 };
