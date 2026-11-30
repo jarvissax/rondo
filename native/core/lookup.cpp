@@ -59,9 +59,14 @@ int64_t nowMs() {
   clock_gettime(CLOCK_MONOTONIC, &t);
   return int64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
 }
+thread_local const std::atomic<bool>* t_stop = nullptr;  // stopWhen's
+// a wait, in tenths of a second, that a job's Stop ends at once
 void sleepMs(int64_t ms) {
-  timespec t = {time_t(ms / 1000), long(ms % 1000) * 1000000};
-  nanosleep(&t, nullptr);
+  for (int64_t end = nowMs() + ms, left; (left = end - nowMs()) > 0 && !stopped();) {
+    int64_t step = std::min<int64_t>(left, 100);
+    timespec t = {time_t(step / 1000), long(step % 1000) * 1000000};
+    nanosleep(&t, nullptr);
+  }
 }
 
 // At most one request every `ms` to a service (MusicBrainz asks for one a second; the iTunes Store
@@ -85,7 +90,9 @@ int getJson(const Fetch& get, const char* service, int paceMs, const std::string
   for (int attempt = 0;; attempt++) {
     pace(service, paceMs);
     body.clear();
+    if (stopped()) return kStopped;
     int st = get(url, body);
+    if (st == kStopped) return st;
     if ((st == 403 || st == 429 || st == 503) && attempt < 3) {
       {
         std::lock_guard<std::mutex> l(g_paceMu);
@@ -110,6 +117,9 @@ std::string join(const std::vector<std::string>& parts, const char* sep) {
 bool contains(const std::string& hay, const char* needle) { return hay.find(needle) != std::string::npos; }
 
 }  // namespace
+
+void stopWhen(const std::atomic<bool>* flag) { t_stop = flag; }
+bool stopped() { return t_stop && t_stop->load(); }
 
 std::string urlEncode(const std::string& s) {
   static const char* hex = "0123456789ABCDEF";

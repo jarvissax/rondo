@@ -4,14 +4,23 @@
 // the caller's fetch makes each GET (on the Y1 with net::trust's roots, in a test with the Mac's), and
 // the services' own limits are kept here (MusicBrainz: one request a second).
 #pragma once
+#include <atomic>
 #include <functional>
 #include <string>
 #include <vector>
 
 namespace rondo::lookup {
 
-// A GET of url: the HTTP status (0: no answer at all) and the body
+// A GET of url: the HTTP status (0: no answer at all; kStopped: the job was stopped) and the body
 using Fetch = std::function<int(const std::string& url, std::string& body)>;
+
+// A job's Stop for the lookups made on this thread: once *flag is set, the waits here (a service's
+// pace, the wait after a refusal) end at once and no more requests go out (each answers kStopped, so
+// the lookup ends as Failed). A fetch may check stopped() too, to give up a request under way.
+// nullptr: nothing stops them (every thread's default).
+void stopWhen(const std::atomic<bool>* flag);
+bool stopped();
+constexpr int kStopped = -1;
 
 enum class Result { Found, NotFound, Failed };  // Failed: a service didn't answer (try again later)
 

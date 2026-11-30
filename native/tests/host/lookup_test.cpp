@@ -7,7 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
 #include <string>
+#include <thread>
 
 #include "core/lookup.h"
 
@@ -76,6 +81,25 @@ int main(int argc, char** argv) {
     Lyrics l;
     check(findLyrics(fetch, "Adele", "Hello", "25", 295, l) == Result::Found && l.synced && l.text.find("[00:") != std::string::npos, "Adele's Hello, timed");
     printf("    %s…\n", l.text.substr(0, 60).c_str());
+  }
+  {  // a job's Stop (last: the refusals below slow the iTunes Store's pace for this run)
+    std::atomic<bool> stop{true};
+    int calls = 0;
+    std::thread later;
+    std::chrono::steady_clock::time_point asked;
+    Fetch refuse = [&](const std::string&, std::string&) {  // Stop pressed 0.3 s after the first refusal
+      if (!calls++) asked = std::chrono::steady_clock::now(), later = std::thread([&] { usleep(300 * 1000); stop = true; });
+      return 429;
+    };
+    Album a;
+    stopWhen(&stop);
+    check(findAlbum(refuse, "Camel", "Moonmadness", "", {"us"}, false, a) == Result::Failed && calls == 0, "stopped: nothing is asked");
+    stop = false;
+    Result r = findAlbum(refuse, "Camel", "Moonmadness", "", {"us"}, false, a);
+    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - asked).count();
+    if (later.joinable()) later.join();
+    stopWhen(nullptr);
+    check(r == Result::Failed && calls == 1 && took < 1.5, "Stop ends the wait after a refusal (15 s) at once");
   }
   printf(failures ? "%d failed\n" : "all passed\n", failures);
   return failures != 0;

@@ -34,11 +34,16 @@ size_t collect(char* p, size_t s, size_t n, void* out) {
   b->append(p, s * n);
   return s * n;
 }
-// a GET for core/lookup.h on this thread's own handle; a dropped connection tried again
+// curl's progress call, about once a second even while nothing comes: a stopped job's request ends
+int stopCheck(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) { return lookup::stopped() ? 1 : 0; }
+
+// a GET for core/lookup.h on this thread's own handle; a dropped connection tried again. A job's
+// Stop (lookup::stopWhen) ends a request under way and the pause between tries.
 lookup::Fetch fetcher(CURL* c) {
   return [c](const std::string& url, std::string& body) -> int {
     static const std::string ua = std::string("Rondo/") + kRondoVersion + " ( https://github.com/jarvissax/rondo )";
     for (int attempt = 0; attempt < 3; attempt++) {
+      if (lookup::stopped()) return lookup::kStopped;
       body.clear();
       curl_easy_reset(c);
       curl_easy_setopt(c, CURLOPT_URL, url.c_str());
@@ -51,6 +56,8 @@ lookup::Fetch fetcher(CURL* c) {
       curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L);
       curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, collect);
       curl_easy_setopt(c, CURLOPT_WRITEDATA, &body);
+      curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, stopCheck);
+      curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
       net::trust(c, true);  // the iTunes Store's and MusicBrainz's are DigiCert's: Android's roots
       CURLcode rc = curl_easy_perform(c);
       if (rc == CURLE_OK) {
@@ -58,8 +65,9 @@ lookup::Fetch fetcher(CURL* c) {
         curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &st);
         return int(st);
       }
+      if (rc == CURLE_ABORTED_BY_CALLBACK) return lookup::kStopped;
       if (!net::retryable(rc) && rc != CURLE_OPERATION_TIMEDOUT && rc != CURLE_COULDNT_RESOLVE_HOST) return 0;
-      sleep(2);
+      for (int i = 0; i < 20 && !lookup::stopped(); i++) usleep(100 * 1000);  // 2 s
     }
     return 0;
   };
@@ -289,6 +297,7 @@ std::string fillInDetails(const std::vector<std::string>& countries) {
     g_planned.clear();
   }
   run([groups, countries] {
+    lookup::stopWhen(&g_cancel);  // Stop ends the album being looked up at once
     CURL* c = curl_easy_init();
     lookup::Fetch get = fetcher(c);
     int inRow = 0, n = 0;
@@ -300,6 +309,7 @@ std::string fillInDetails(const std::vector<std::string>& countries) {
       lookup::Album a;
       bool needTracks = !g.album.empty() && std::any_of(g.songs.begin(), g.songs.end(), [](const Song& s) { return !s.track; });
       lookup::Result r = lookup::findAlbum(get, g.artist, g.album, g.title, stores, needTracks, a, g.songs.size() == 1);
+      if (g_cancel) break;  // cut short: neither found nor failed
       Planned p;
       if (r == lookup::Result::Found) p = plan(++n, g, a);
       inRow = r == lookup::Result::Failed ? inRow + 1 : 0;
@@ -362,6 +372,7 @@ std::string fillInLyrics() {
   std::string why = begin("lyrics", int(songs->size()));
   if (!why.empty()) return why;
   run([songs] {
+    lookup::stopWhen(&g_cancel);  // Stop ends the song being looked up at once
     CURL* c = curl_easy_init();
     lookup::Fetch get = fetcher(c);
     std::vector<Retag> batch;
@@ -376,6 +387,7 @@ std::string fillInLyrics() {
       std::string artist = !s.artist.empty() ? s.artist : s.albumArtist;
       lookup::Lyrics l;
       lookup::Result r = lookup::findLyrics(get, artist, s.title, s.album, s.durationSec, l);
+      if (g_cancel) break;  // cut short: nothing written for it
       inRow = r == lookup::Result::Failed ? inRow + 1 : 0;
       std::string err;
       bool beside = false;
