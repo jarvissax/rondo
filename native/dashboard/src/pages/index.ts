@@ -3,10 +3,12 @@ import type { Component } from 'solid-js';
 import { Bluetooth } from './Bluetooth';
 import { Overview } from './Overview';
 import { Radio } from './Radio';
+import { Server } from './Server';
 import { Settings } from './Settings';
 import { Sound } from './Sound';
 import { Theme } from './Theme';
 import { Wifi } from './Wifi';
+import { YouTube } from './YouTube';
 
 export const PAGES: Record<string, Component> = {
   overview: Overview,
@@ -16,4 +18,6 @@ export const PAGES: Record<string, Component> = {
   settings: Settings,
   sound: Sound,
   theme: Theme,
+  server: Server,
+  youtube: YouTube,
 };

@@ -69,7 +69,7 @@ export function AsyncButton(props: {
 }
 
 // a choice of a few (the old segHtml): radio buttons in one bar
-export function Seg<T extends string | number | boolean>(props: { key?: string; options: [T, string][]; value: T; label: string; wide?: boolean; class?: string; onChange: (v: T) => void }) {
+export function Seg<T extends string | number | boolean | null>(props: { key?: string; options: [T, string][]; value: T; label: string; wide?: boolean; class?: string; onChange: (v: T) => void }) {
   return (
     <div class={['seg', { 'seg-wide': props.wide !== false }, props.class]} role="radiogroup" aria-label={props.label} data-key={props.key}>
       <For each={props.options} keyed={(o) => String(o[0])}>

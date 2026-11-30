@@ -30,3 +30,10 @@ export async function saveSetting(key: string, value: unknown, quiet = false) {
     if (before) settings.set(before);
   }
 }
+
+// the Rondo server connected, and where YouTube comes from (the Server and YouTube pages)
+export type Server = { url?: string; tokenSet?: boolean; direct?: boolean };
+export const server = resource(() => get<Server>('/api/server'));
+onPairAgain(server.clear);
+// a plain-http address (a server at home reached by IP) is fine on your own Wi-Fi only
+export const insecure = (url: string | undefined) => /^http:\/\//i.test(url || '');
