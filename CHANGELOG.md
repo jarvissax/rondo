@@ -33,9 +33,6 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
 - **An artist opens their albums** (Library › Artists and Album artists, and search), as on the iPod:
   All songs, Shuffle, then the albums, oldest first, each opening its songs in track order
   ([#9](https://github.com/jarvissax/rondo/issues/9)).
-- **720p for 60 fps videos:** a video made at 60 frames a second has its 720p only at 60 fps, which
-  Rondo didn't ask for, so with 720p picked it played 480p. Now it plays that 720p (needs Rondo
-  server 3.10.0, or direct mode).
 - **The dashboard's top podcasts go to 200:** the next 50 load as you scroll, and every show in the
   top list and in a search has its cover.
 

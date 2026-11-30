@@ -22,9 +22,8 @@
 namespace rondo::direct {
 namespace {
 
-// what the Y1 plays (resolver.ts): H.264 720p/480p/360p (and 298, a 60 fps video's 720p), AAC 128k, Opus,
-// and 360p with sound
-const std::set<int> kItags = {136, 298, 135, 134, 140, 251, 18, 774, 141};  // 774, 141: YouTube Music Premium's (256 kb/s)
+// what the Y1 plays (resolver.ts): H.264 720p/480p/360p, AAC 128k, Opus, and 360p with sound
+const std::set<int> kItags = {136, 135, 134, 140, 251, 18, 774, 141};  // 774, 141: YouTube Music Premium's (256 kb/s)
 // googlevideo throttles single requests above ~10 MB to playback speed (stream.ts): bigger ranges in pieces
 constexpr int64_t kPiece = 8 << 20;
 

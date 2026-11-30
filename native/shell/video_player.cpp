@@ -54,6 +54,13 @@ class VideoPlayerScreen : public Screen {
     if (started_) {
       savePlace(true);
       g_player.stopVideo();
+      // how smoothly it played: the pictures the screen took, a second (25, 30 or 60 for a video
+      // that keeps up; the time open counts buffering and pauses too)
+      if (VideoSurface* v = VideoSurface::get()) {
+        double s = double(g_app->now() - openedAt_) / 1e9;
+        unsigned n = v->latches() - latchesAtOpen_;
+        if (s > 1) fprintf(stderr, "rondo: video: %u pictures in %.0f s (%.1f a second) at %dp\n", n, s, n / s, g_prefs.videoQuality);
+      }
     }
   }
   std::string title() const override { return item_.title; }
@@ -62,7 +69,8 @@ class VideoPlayerScreen : public Screen {
   void onShow() override {
     if (!started_) {
       started_ = true;
-      if (VideoSurface* v = VideoSurface::get()) v->clear();  // the last video's picture is not this one's
+      if (VideoSurface* v = VideoSurface::get()) v->clear(), latchesAtOpen_ = v->latches();  // the last video's picture is not this one's
+      openedAt_ = g_app->now();
       g_player.playVideo(videoSound(item_), pictures(item_, g_prefs.videoQuality));
       if (!placeKey_.empty()) startAt_ = rssVideoStart(placeKey_), sought_ = startAt_ <= 0;
       else if (!videoKey_.empty()) startAt_ = -1, sought_ = false;  // decided once its length is known
@@ -538,6 +546,8 @@ class VideoPlayerScreen : public Screen {
   int64_t startAt_ = 0, savedAt_ = 0;
   bool sought_ = true;
   bool started_ = false;
+  int64_t openedAt_ = 0;        // g_app->now() when it started
+  unsigned latchesAtOpen_ = 0;  // the surface's pictures by then
   Requests requests_;
   std::vector<SubTrack> tracks_;
   bool tracksKnown_ = false;
@@ -554,14 +564,15 @@ class VideoPlayerScreen : public Screen {
 
 }  // namespace
 
-// The server's H.264 DASH streams (136 is 720p, 135 480p, 134 360p; 298 is 720p at 60 frames a second,
-// the only 720p a 60 fps video has: a server from 3.10.0 serves it). A height the video doesn't have
+// The server's H.264 DASH streams (136 is 720p, 135 480p, 134 360p). A height the video doesn't have
 // falls back to the next one down (direct mode's YouTube client often has no 720p: 480p, not 360p).
+// A 60 fps video's 720p (298, served since server 3.10.0) isn't asked for: the Y1 showed about 3 of
+// its pictures a second (Nov 30), so such a video plays its 480p, at 30 fps.
 std::vector<std::string> videoPictures(const Item& item, int height) {
   if (!item.id.empty() && (item.id[0] == '/' || item.id.compare(0, 4, "http") == 0)) return {item.id};  // a file, an episode's address
   std::string base = "/s/" + item.id + "/";
   std::vector<std::string> out;
-  if (height == 720) out.push_back(base + "136"), out.push_back(base + "298");
+  if (height == 720) out.push_back(base + "136");
   if (height == 720 || height == 480) out.push_back(base + "135");
   out.push_back(base + "134");
   return out;

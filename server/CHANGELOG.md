@@ -7,8 +7,8 @@ version, and its changes are in Rondo's [CHANGELOG.md](../CHANGELOG.md).
 ## 3.10.0 (November 30, 2026)
 
 - **720p for 60 fps videos:** `/s/<id>/298`, the 720p a video made at 60 frames a second has instead
-  of 136 (H.264, 60 fps), for Rondo 4.4, which asks for it after 136. With 720p picked, such a video
-  played 480p before. Not in the MPD; an older Rondo never asks for it.
+  of 136 (H.264, 60 fps). Not in the MPD. Rondo doesn't ask for it after all: the Y1 shows about 3 of
+  its pictures a second, so a 60 fps video plays its 480p (30 fps) there.
 
 ## 3.9.0 (November 30, 2026)
 
