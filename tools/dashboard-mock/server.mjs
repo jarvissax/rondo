@@ -1,5 +1,6 @@
 // Mock of the Rondo dashboard API (docs/dev/dashboard-api.md) for working on the web UI without a Y1.
-// Serves native/assets/dashboard/ at / and native/assets/fonts/ at /fonts/, keeps everything
+// Serves the dashboard as built (native/dashboard/dist: cd native/dashboard && npm run build; or use its
+// npm run dev, which passes /api to this) at / and native/assets/fonts/ at /fonts/, keeps everything
 // in memory, and prints the pairing code. Node 22, no dependencies.
 //
 //   node tools/dashboard-mock/server.mjs            port 8090, ~800 songs, something playing
@@ -19,7 +20,7 @@ import { pageStrings, pickLanguage } from '../lang/page.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 // Rondo's version, as the real dashboard reports it (tools/set-version.sh)
 const VERSION = fs.readFileSync(path.join(ROOT, 'native/core/version.h'), 'utf8').match(/kRondoVersion = "([^"]+)"/)[1];
-const WEB = path.join(ROOT, 'native/assets/dashboard');
+const WEB = path.join(ROOT, 'native/dashboard/dist');
 const FONTS = path.join(ROOT, 'native/assets/fonts');
 const PORT = Number(process.env.PORT) || 8090;
 const argv = new Set(process.argv.slice(2));

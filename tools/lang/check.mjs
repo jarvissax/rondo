@@ -4,7 +4,7 @@
 //   - plural texts have their "other" form (and English its "one");
 //   - every key the code asks for is in English: tr("…") on the Y1 (native/) and say("…") in what the
 //     server tells a Rondo (server/src/: its "device" section), t('…') / te('…') /
-//     th('…') and data-i18n* in the dashboard (native/assets/dashboard/), the admin page (server/admin/)
+//     th('…') and tx('…') in the dashboard (native/dashboard/src), data-i18n* in the admin page (server/admin/)
 //     and the update page (web-updater/: index.html and src/);
 //   - the English written in those pages' HTML is the English in lang/en.json.
 // Node 22, no dependencies. Exits 1 on any error.
@@ -27,7 +27,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // where each surface asks for its texts
 const SOURCES = {
   device: { dirs: ['native/shell', 'native/core', 'native/player', 'native/services', 'native/direct', 'native/ui', 'native/apps/rondo'], ext: ['.cpp', '.h'] },
-  dashboard: { files: ['native/assets/dashboard/app.js', 'native/assets/dashboard/index.html'] },
+  dashboard: { files: ['native/dashboard/index.html'], dirs: ['native/dashboard/src'], ext: ['.ts', '.tsx'] },
   admin: { files: ['server/admin/admin.js', 'server/admin/index.html'] },
   updater: { files: ['web-updater/index.html'], dirs: ['web-updater/src'], ext: ['.js'] },
 };
@@ -106,7 +106,7 @@ function usedKeys(root) {
       // whole-line comments out (in the scripts: an example in one isn't a use)
       const text = fs.readFileSync(p, 'utf8').split('\n').map((l) => (/^\s*\/\//.test(l) ? '' : l)).join('\n');
       const at = (i) => `${f}:${lineOf(text, i)}`;
-      for (const m of text.matchAll(/\bt[eh]?\(\s*(['"])([^'"]+)\1(?!\s*\+)/g)) note(sec, m[2], at(m.index));
+      for (const m of text.matchAll(/\bt[ehx]?\(\s*(['"])([^'"]+)\1(?!\s*\+)/g)) note(sec, m[2], at(m.index));
       for (const m of text.matchAll(/\bdata-i18n(?:-html)?="([^"]+)"/g)) note(sec, m[1], at(m.index));
       for (const m of text.matchAll(/\bdata-i18n-attr="([^"]+)"/g))
         for (const pair of m[1].split(';')) {

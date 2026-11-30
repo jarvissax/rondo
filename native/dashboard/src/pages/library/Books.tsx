@@ -159,7 +159,7 @@ function Detail() {
               <div class="pl-acts bk-acts">
                 <Show when={!(b().playing && !b().paused)}>
                   <button class="btn btn-primary btn-sm" type="button" onClick={() => void act('POST', '/api/books/play', { key: b().key, from: b().finished ? 'start' : 'resume' }, t('books.playing', { name: b().title }))}>
-                    <Icon name="play" /><span>{t(b().finished ? 'books.startAgain' : b().started ? 'books.resume' : 'books.start')}</span>
+                    <Icon name="play" /><span>{(b().finished ? t('books.startAgain') : b().started ? t('books.resume') : t('books.start'))}</span>
                   </button>
                 </Show>
                 <Show when={b().started && !b().finished}>
@@ -174,7 +174,7 @@ function Detail() {
                   </select><Icon name="down" />
                 </label>
                 <button class="btn btn-sm" type="button" onClick={() => void act('PUT', '/api/books/finished', { key: b().key, finished: !b().finished })}>
-                  <Icon name="check" /><span>{t(b().finished ? 'books.markUnfinished' : 'books.markFinished')}</span>
+                  <Icon name="check" /><span>{(b().finished ? t('books.markUnfinished') : t('books.markFinished'))}</span>
                 </button>
               </div>
             </div>
@@ -193,7 +193,7 @@ function Detail() {
               </For>
             </Show>
             <div class="lhdr" role="heading" aria-level="3">{t('books.bookmarks')}</div>
-            <For each={b().bookmarkList || []} keyed={(m) => m.created} fallback={<div class="lib-empty"><p>{t(b().playing ? 'books.noBookmarksPlaying' : 'books.noBookmarks')}</p></div>}>
+            <For each={b().bookmarkList || []} keyed={(m) => m.created} fallback={<div class="lib-empty"><p>{(b().playing ? t('books.noBookmarksPlaying') : t('books.noBookmarks'))}</p></div>}>
               {(m) => (
                 <div class="song bk-bm" role="listitem" onClick={(e) => {
                   if ((e.target as Element).closest('[data-del]')) return;

@@ -60,8 +60,8 @@ export function Library() {
   } as Record<Kind, string>)[kind()];
   const listLabel = () => ({ books: t('books.title'), photos: t('library.photos'), albums: t('library.albums'), files: t('library.files'), playlists: t('common.playlists'), videos: t('library.videos'), songs: t('library.songs') } as Record<Kind, string>)[kind()];
   let searchTimer = 0;
-  const SORTS: [string, string][] = [['title', 'library.sort.title'], ['artist', 'library.sort.artist'], ['album', 'library.sort.album'], ['albumArtist', 'library.sort.albumArtist'], ['genre', 'library.sort.genre'],
-    ['year', 'library.sort.year'], ['added', 'library.sort.added'], ['watching', 'library.sort.watching'], ['plays', 'library.sort.plays'], ['played', 'library.sort.played'], ['rating', 'library.sort.rating']];
+  const SORTS = (): [string, string][] => [['title', t('library.sort.title')], ['artist', t('library.sort.artist')], ['album', t('library.sort.album')], ['albumArtist', t('library.sort.albumArtist')], ['genre', t('library.sort.genre')],
+    ['year', t('library.sort.year')], ['added', t('library.sort.added')], ['watching', t('library.sort.watching')], ['plays', t('library.sort.plays')], ['played', t('library.sort.played')], ['rating', t('library.sort.rating')]];
   const sortShown = (v: string) => (kind() === 'videos' ? !SONG_SORTS.includes(v) : !VIDEO_SORTS.includes(v));
 
   return (
@@ -114,7 +114,7 @@ export function Library() {
         <label class="select" hidden={!songsOrVideos()}>
           <span class="sr-only">{t('library.sortBy')}</span>
           <select onChange={(e) => setSort(e.currentTarget.value)}>
-            <For each={SORTS}>{([v, key]) => <option value={v} hidden={!sortShown(v)} selected={v === sortKey()}>{t(key)}</option>}</For>
+            <For each={SORTS()}>{([v, label]) => <option value={v} hidden={!sortShown(v)} selected={v === sortKey()}>{label}</option>}</For>
           </select>
           <Icon name="down" />
         </label>

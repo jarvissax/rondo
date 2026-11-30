@@ -1,4 +1,4 @@
-# Checks the versions and the languages, tests the server and builds the update page on every push to a branch and every
+# Checks the versions and the languages, tests the server and builds the dashboard and the update page on every push to a branch and every
 # pull request (a release's tag points at a commit already checked on main: release.yml and
 # server-release.yml check it again their own way). Runners are pinned to an Ubuntu release (not
 # ubuntu-latest) so a new image arrives on purpose, not by itself.
@@ -43,6 +43,23 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+
+  # the dashboard the Y1 serves (native/dashboard: Solid, TypeScript, Vite): type-checked and built
+  dashboard:
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: native/dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: native/dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
 
   web-updater:
     runs-on: ubuntu-26.04

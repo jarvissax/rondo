@@ -187,7 +187,7 @@ export function Account() {
       </div>
       <h2 class="gh">{t('youtube.exportTitle')}</h2>
       <div class="group">
-        <ol class="steps"><For each={['youtube.export1', 'youtube.export2', 'youtube.export3', 'youtube.export4']}>{(k) => <li><Html html={th(k)} /></li>}</For></ol>
+        <ol class="steps"><For each={[th('youtube.export1'), th('youtube.export2'), th('youtube.export3'), th('youtube.export4')]}>{(h) => <li><Html html={h} /></li>}</For></ol>
         <p class="row-sub steps-note">{t('youtube.exportNote')}</p>
       </div>
     </Show>

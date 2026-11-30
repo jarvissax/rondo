@@ -2,7 +2,8 @@
 # Sets a component's version everywhere it's stated. Rondo has two, released apart (since device
 # 3.0.2 and server 3.1.0):
 #   device  Rondo on the Y1: native/core/version.h (the firmware, the update bundle and the dashboard
-#           it serves) and the update page (web-updater/package.json, package-lock.json). Tags v<version>.
+#           it serves, native/dashboard/package.json and package-lock.json) and the update page
+#           (web-updater/package.json, package-lock.json). Tags v<version>.
 #   server  the Rondo server and its updater: server/package.json, package-lock.json. Tags
 #           server-v<version>.
 # A component's files must agree, and a release's tag with them: .github/workflows/release.yml (v*)
@@ -27,6 +28,7 @@ found() {
   case "$1" in
     device)
       echo "native/core/version.h $(sed -n 's/.*kRondoVersion = "\(.*\)".*/\1/p' "$NATIVE")"
+      for x in package.json package-lock.json; do echo "native/dashboard/$x $(node -p "require('$ROOT/native/dashboard/$x').version")"; done
       for x in package.json package-lock.json; do echo "web-updater/$x $(node -p "require('$ROOT/web-updater/$x').version")"; done
       ;;
     server)
@@ -86,6 +88,7 @@ case "$component" in
   device)
     sed -i.bak -e "s/kRondoVersion = \".*\"/kRondoVersion = \"$want\"/" "$NATIVE"
     rm -f "$NATIVE.bak"
+    setPackage native/dashboard
     setPackage web-updater
     ;;
   server)

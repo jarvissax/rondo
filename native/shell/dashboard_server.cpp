@@ -513,7 +513,7 @@ class Server {
   Response serve(Request& r);
   Response api(Request& r, const std::string& path);
   Response pair(Request& r);
-  Response file(const std::string& path);
+  Response file(const std::string& path, bool gzip = false);
   Response index();
 
   // routes
@@ -625,13 +625,19 @@ Response Server::index() {
   return res;
 }
 
-Response Server::file(const std::string& path) {
+// gzip: the browser takes it compressed, and the page's script and styles have a .gz beside them (built
+// with native/dashboard: a third of the bytes over the Y1's Wi-Fi)
+Response Server::file(const std::string& path, bool gzip) {
   if (path.find("..") != std::string::npos) return error(404, "not found");
-  bool ok;
-  std::string body = readFile(assets_ + "/" + path, ok);
+  bool ok, zipped = false;
+  std::string body;
+  if (gzip) body = readFile(assets_ + "/" + path + ".gz", zipped);
+  if (!zipped) body = readFile(assets_ + "/" + path, ok);
+  else ok = true;
   if (!ok) return error(404, "not found");
   std::string e = extOf(path);
   Response res;
+  if (zipped) res.headers.push_back({"Content-Encoding", "gzip"}), res.headers.push_back({"Vary", "Accept-Encoding"});
   res.type = e == "html" ? "text/html; charset=utf-8"
              : e == "css" ? "text/css; charset=utf-8"
              : e == "js" || e == "mjs" ? "application/javascript; charset=utf-8"
@@ -658,7 +664,9 @@ Response Server::serve(Request& r) {
     return res;
   }
   if (u == "/" || u.empty() || u == "/index.html") return index();
-  return file("dashboard" + u);
+  auto ae = r.headers.find("accept-encoding");
+  bool gzip = ae != r.headers.end() && ae->second.find("gzip") != std::string::npos;
+  return file("dashboard" + u, gzip);
 }
 
 void Server::connection(int fd) {

@@ -236,10 +236,10 @@ function Controls(props: { th: ThemeData }) {
       <section class="ctl-block" aria-labelledby="h-text">
         <h2 class="gh" id="h-text">{t('theme.textSize')}</h2>
         <div class="seg seg-wide" role="radiogroup" aria-labelledby="h-text">
-          <For each={[[1.25, 'aa-s', 'theme.small'], [1.4, 'aa-m', 'theme.medium'], [1.55, 'aa-l', 'theme.large']] as [number, string, string][]}>
-            {([v, cls, key]) => (
+          <For each={[[1.25, 'aa-s', t('theme.small')], [1.4, 'aa-m', t('theme.medium')], [1.55, 'aa-l', t('theme.large')]] as [number, string, string][]}>
+            {([v, cls, label]) => (
               <button type="button" role="radio" aria-checked={aria(Math.abs(v - props.th.textScale) < 0.01)} onClick={() => changeTheme({ textScale: v })}>
-                <span class={['aa', cls]}>Aa</span> <span>{t(key)}</span>
+                <span class={['aa', cls]}>Aa</span> <span>{label}</span>
               </button>
             )}
           </For>
