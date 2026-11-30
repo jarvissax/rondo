@@ -17,7 +17,7 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
   them with that account), songs play and download as Premium's Opus (about 256 kbps), and
   Premium's AAC (256 kbps) when there's no Opus. Without Premium nothing changes: Rondo stops asking
   for it after three songs.
-- **Spotify playlists on YouTube Music** (the dashboard's YouTube page, From Spotify): paste a public
+- **Spotify playlists on YouTube Music** (the dashboard's Spotify page): paste a public
   playlist's link (its first 100 songs), or open a file exported from Spotify for all of them
   (Exportify's `.csv`, or `Playlist1.json` / `YourLibrary.json` from Spotify's own data download).
   Rondo finds each song on YouTube Music by its title, artists and length, and an official video when
@@ -30,6 +30,14 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
   Headphones without it work as before.
 - **Opus files' tags:** the dashboard's Fill in saves details, covers and lyrics into `.opus` files
   too, and Now Playing shows the lyrics an `.opus` or `.ogg` file carries.
+- **An artist opens their albums** (Library › Artists and Album artists, and search), as on the iPod:
+  All songs, Shuffle, then the albums, oldest first, each opening its songs in track order
+  ([#9](https://github.com/jarvissax/rondo/issues/9)).
+- **720p for 60 fps videos:** a video made at 60 frames a second has its 720p only at 60 fps, which
+  Rondo didn't ask for, so with 720p picked it played 480p. Now it plays that 720p (needs Rondo
+  server 3.10.0, or direct mode).
+- **The dashboard's top podcasts go to 200:** the next 50 load as you scroll, and every show in the
+  top list and in a search has its cover.
 
 ### Changed
 
@@ -37,6 +45,10 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
   (`native/dashboard/`) instead of one hand-written script. Every page loads, fails and retries the
   same way, lists update in place instead of being redrawn, and your Rondo sends the page compressed:
   about a third of the bytes over Wi-Fi, so it opens sooner.
+- **Spotify has its own page** on the dashboard, with its own tile, instead of a section of YouTube.
+- **The dashboard's sidebar scrolls** in a short window, and the song playing stays in view below it.
+- **Fill in's Stop stops at once:** it no longer waits for the album being looked up, which could take
+  minutes on a slow connection.
 
 ## 4.3.0 (November 25, 2026)
 
