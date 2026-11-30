@@ -5,6 +5,7 @@ import { Overview } from './Overview';
 import { Radio } from './Radio';
 import { Settings } from './Settings';
 import { Sound } from './Sound';
+import { Theme } from './Theme';
 import { Wifi } from './Wifi';
 
 export const PAGES: Record<string, Component> = {
@@ -14,4 +15,5 @@ export const PAGES: Record<string, Component> = {
   radio: Radio,
   settings: Settings,
   sound: Sound,
+  theme: Theme,
 };
