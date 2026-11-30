@@ -219,19 +219,25 @@ The API is described in [docs/dev/server-api.md](dev/server-api.md).
 
 ## Working on the dashboard or admin page
 
-Both pages are plain HTML, CSS and JavaScript, and each has a mock server with made-up data, so
-you can work on them in a desktop browser without a Y1 or a real server:
+The dashboard is a [Solid](https://www.solidjs.com) 2 app in TypeScript, built with Vite, in
+`native/dashboard/` (one component per page in `src/pages/`, the shared pieces in `src/ui/` and
+`src/lib/`, the page's look in `src/styles/app.css`). The admin page is plain HTML, CSS and
+JavaScript in `server/admin/`. Each has a mock server with made-up data, so you can work on them in a
+desktop browser without a Y1 or a real server:
 
 ```bash
-node tools/dashboard-mock/server.mjs     # http://localhost:8090, prints the pairing code
+node tools/dashboard-mock/server.mjs     # port 8090, prints the pairing code (SIGNED_IN=1: always paired)
+cd native/dashboard && npm ci && RONDO=http://127.0.0.1:8090 npm run dev   # http://localhost:5173, /api to the mock
 node tools/admin-mock/server.mjs         # http://localhost:8095/admin, prints the password
 ```
 
-Each mock lists its options (empty card, slow device, first run, signed out and so on) at the top
-of its file. The dashboard's files are in `native/assets/dashboard/`; Rondo serves them
-from its bundle (`bundle.sh` copies them in), so on a real Y1 a change needs a new bundle. The
-admin page is in `server/admin/`. The dashboard's API is in
-[docs/dev/dashboard-api.md](dev/dashboard-api.md).
+Without `RONDO`, `npm run dev` passes `/api` to `127.0.0.1:18080`: a real Y1 on USB after
+`adb forward tcp:18080 tcp:8080` (with Settings › Dashboard open on it). The page reloads as you
+edit; Solid's development checks print in the browser's console. `npm run typecheck` and `npm run build` (into `dist/`, with `.gz` copies) are what CI and
+`bundle.sh` run; Rondo serves the built page from its bundle, the script and styles compressed to
+browsers that take them, so on a real Y1 a change needs a new bundle. Each mock lists its options
+(empty card, slow device, first run, signed out and so on) at the top of its file. The dashboard's
+API is in [docs/dev/dashboard-api.md](dev/dashboard-api.md).
 
 ## The update page
 

@@ -283,7 +283,7 @@ do.
 
 | Folder | What's in it |
 | --- | --- |
-| `native/` | Rondo itself: the program the firmware runs (C++ with the NDK, its own GLES2 UI, FFmpeg), with its YouTube client in `native/direct/` and the dashboard's page in `native/assets/dashboard/` |
+| `native/` | Rondo itself: the program the firmware runs (C++ with the NDK, its own GLES2 UI, FFmpeg), with its YouTube client in `native/direct/` and the dashboard's page in `native/dashboard/` (Solid, TypeScript, Vite) |
 | `firmware/` | The script that builds the firmware (`rom.zip`) from the community's base ROM, and Rondo's start script |
 | `server/` | The optional Rondo server (Node 22, TypeScript, Fastify) |
 | `infra/` | Docker and Caddy files for running the server |

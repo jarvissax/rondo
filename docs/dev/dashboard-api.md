@@ -12,9 +12,11 @@ scripting the Y1.
   pairing code**. The screen stays on while it is open (CPU and Wi-Fi must stay awake to answer);
   leaving the screen stops the server, and so do 15 minutes without a request. Nothing listens
   otherwise.
-- The web files are in `native/assets/dashboard/` (served at `/`; `index.html` stamps `app.js` and
-  `app.css` with the build so a browser fetches new ones), and the bundled font at
-  `/fonts/Roboto-Regular.ttf`. `tools/native/bundle.sh` puts them in Rondo's bundle.
+- The page is built from `native/dashboard/` (Solid, TypeScript, Vite) into `index.html`, `app.js` and
+  `app.css`, served at `/` (`index.html` stamps `app.js` and `app.css` with the build so a browser
+  fetches new ones; `app.js` and `app.css` go out gzipped to a browser that sends
+  `Accept-Encoding: gzip`, from the `.gz` beside them), and the bundled font at
+  `/fonts/Roboto-Regular.ttf`. `tools/native/bundle.sh` builds the page and puts it in Rondo's bundle.
 - The page speaks the Rondo's language: `index.html` comes with `<html lang="<code>">`, and
   `GET /lang/<code>.json` (no session needed) → `{"code", "name", "languages": [{"code", "name"}],
   "strings": {key: text}}`, the `dashboard` section of `lang/<code>.json` with English's text where it

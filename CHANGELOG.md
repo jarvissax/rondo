@@ -31,6 +31,13 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
 - **Opus files' tags:** the dashboard's Fill in saves details, covers and lyrics into `.opus` files
   too, and Now Playing shows the lyrics an `.opus` or `.ogg` file carries.
 
+### Changed
+
+- **The dashboard, rebuilt:** the same pages, look and words, now made with Solid 2 and TypeScript
+  (`native/dashboard/`) instead of one hand-written script. Every page loads, fails and retries the
+  same way, lists update in place instead of being redrawn, and your Rondo sends the page compressed:
+  about a third of the bytes over Wi-Fi, so it opens sooner.
+
 ## 4.3.0 (November 25, 2026)
 
 Videos pick up where you left off. An update for the 4.0 firmware: Settings › System › Software
