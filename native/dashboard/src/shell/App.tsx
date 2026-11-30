@@ -12,6 +12,7 @@ import { Sheet } from '../ui/sheet';
 import { Toast } from '../ui/toast';
 import { PAGES as PAGE_VIEWS } from '../pages';
 import { Offline, Pair } from './screens';
+import { DropZone, UploadsWatcher } from '../pages/library/Uploads';
 
 type NavItem = { id: string; label: () => string; short?: () => string; tile?: string; glyph?: string; brand?: Brand; tab?: boolean } | { group: () => string };
 // the sidebar in groups, as on the Rondo: what's on it, how it connects, how it behaves
@@ -167,6 +168,8 @@ export function App(props: { retry: () => void }): JSX.Element {
           </For>
         </nav>
       </div>
+      <DropZone />
+      <UploadsWatcher />
       <Sheet />
       <Toast />
     </>

@@ -11,6 +11,7 @@ import { onPairAgain, route } from '../../lib/state';
 import { photoUrl } from '../../ui/art';
 import { Icon } from '../../ui/icons';
 import { Loaded, Seg } from '../../ui/kit';
+import { forgetPlaylists } from '../library/state';
 import { confirmSheet, chooseSheet } from '../../ui/sheet';
 import { toast } from '../../ui/toast';
 
@@ -159,6 +160,7 @@ function Rows(props: { d: Downloads }) {
                   const how = await deleteListSheet(p().title);
                   if (!how) return;
                   await act(() => del<Downloads>(`/api/downloads/playlist?id=${encodeURIComponent(p().id)}${how === 'songs' ? '&songs=1' : ''}`), how === 'songs' ? t('downloads.deletedWithSongs') : t('downloads.deletedKeepSongs'));
+                  forgetPlaylists();  // Library's playlists changed
                 }}><Icon name="trash" /></button>
               </div>
             )}
