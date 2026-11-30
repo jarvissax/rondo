@@ -11,6 +11,7 @@ import {
   PREMIUM_AAC_ITAG,
   PREMIUM_OPUS_ITAG,
   DASH_VIDEO_ITAGS,
+  HFR_720_ITAG,
   FALLBACK_ITAG,
   InvalidVideoId,
   isVideoId,
@@ -21,7 +22,7 @@ import { SidxCache, type SegmentRanges } from "./sidx.js";
 import { request } from "undici";
 import { dispatcher, fetchRange, type UpstreamResponse } from "./upstream.js";
 
-const STREAM_ITAGS = new Set<number>([...DASH_VIDEO_ITAGS, AUDIO_ITAG, OPUS_ITAG, PREMIUM_OPUS_ITAG, PREMIUM_AAC_ITAG, FALLBACK_ITAG]);
+const STREAM_ITAGS = new Set<number>([...DASH_VIDEO_ITAGS, HFR_720_ITAG, AUDIO_ITAG, OPUS_ITAG, PREMIUM_OPUS_ITAG, PREMIUM_AAC_ITAG, FALLBACK_ITAG]);
 // googlevideo throttles single requests above ~10 MB to playback speed (a 13.4 MB range took
 // 106 s, a 9.1 MB one 0.2 s), so bigger ranges are fetched as consecutive 8 MiB pieces.
 export const UPSTREAM_CHUNK = 8 * 1024 * 1024;

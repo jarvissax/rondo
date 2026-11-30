@@ -50,6 +50,14 @@ describe("parseYtdlp", () => {
     expect(v.formats.get(141)).toMatchObject({ mimeType: "audio/mp4", codecs: "mp4a.40.2" });
   });
 
+  it("keeps 298, a 60 fps video's 720p (it has no 136), outside the MPD's list", () => {
+    const f136 = fixture.formats.find((f: { format_id: string }) => f.format_id === "136");
+    const hfr = { ...fixture, formats: [...fixture.formats.filter((f: { format_id: string }) => f.format_id !== "136"), { ...f136, format_id: "298", fps: 60, url: f136.url + "&itag=298" }] };
+    const v = parseYtdlp("dQw4w9WgXcQ", hfr);
+    expect(v.formats.has(136)).toBe(false);
+    expect(v.formats.get(298)).toMatchObject({ mimeType: "video/mp4", width: 1280, height: 720 });
+  });
+
   it("throws when nothing usable is there", () => {
     expect(() => parseYtdlp("dQw4w9WgXcQ", { formats: [] })).toThrow();
   });

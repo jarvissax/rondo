@@ -17,7 +17,10 @@ export const OPUS_ITAG = 251;
 export const PREMIUM_OPUS_ITAG = 774;
 export const PREMIUM_AAC_ITAG = 141;
 export const FALLBACK_ITAG = 18;
-const WANTED = new Set<number>([...DASH_VIDEO_ITAGS, AUDIO_ITAG, OPUS_ITAG, PREMIUM_OPUS_ITAG, PREMIUM_AAC_ITAG]);
+// 720p at 60 frames a second (H.264): the only 720p a 60 fps video has (it has no 136); a Rondo since
+// 4.4 asks for it after 136. Not in the MPD (DASH_VIDEO_ITAGS): only the Y1's own player takes it
+export const HFR_720_ITAG = 298;
+const WANTED = new Set<number>([...DASH_VIDEO_ITAGS, HFR_720_ITAG, AUDIO_ITAG, OPUS_ITAG, PREMIUM_OPUS_ITAG, PREMIUM_AAC_ITAG]);
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const SAFETY_MS = 10 * 60 * 1000;
 

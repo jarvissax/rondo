@@ -554,13 +554,14 @@ class VideoPlayerScreen : public Screen {
 
 }  // namespace
 
-// The server's H.264 DASH streams (136 is 720p, 135 480p, 134 360p). A height the video doesn't have
+// The server's H.264 DASH streams (136 is 720p, 135 480p, 134 360p; 298 is 720p at 60 frames a second,
+// the only 720p a 60 fps video has: a server from 3.10.0 serves it). A height the video doesn't have
 // falls back to the next one down (direct mode's YouTube client often has no 720p: 480p, not 360p).
 std::vector<std::string> videoPictures(const Item& item, int height) {
   if (!item.id.empty() && (item.id[0] == '/' || item.id.compare(0, 4, "http") == 0)) return {item.id};  // a file, an episode's address
   std::string base = "/s/" + item.id + "/";
   std::vector<std::string> out;
-  if (height == 720) out.push_back(base + "136");
+  if (height == 720) out.push_back(base + "136"), out.push_back(base + "298");
   if (height == 720 || height == 480) out.push_back(base + "135");
   out.push_back(base + "134");
   return out;
