@@ -4,7 +4,7 @@ The server's releases, newest first (tags `server-v<version>`, on the
 [releases page](https://github.com/jarvissax/rondo/releases)). Until 3.0.1 the server shared Rondo's
 version, and its changes are in Rondo's [CHANGELOG.md](../CHANGELOG.md).
 
-## Not released yet
+## 3.9.0 (November 30, 2026)
 
 - **A new playlist in the YouTube Music account:** `POST /music/playlists {title, ids}` makes a private
   playlist of those songs (up to 5000) and answers its `id`, for Rondo 4.4's Spotify import. Needs
