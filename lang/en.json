@@ -412,6 +412,7 @@
     "library.added": "Added",
     "library.albumArtists": "Album artists",
     "library.albums": "Albums",
+    "library.allSongs": "All songs",
     "library.allVideos": "All videos",
     "library.artists": "Artists",
     "library.browse": "Browse",
@@ -454,6 +455,7 @@
     "library.noVideosHere": "No videos here",
     "library.nothingMatches": "Nothing on the card matches",
     "library.organizeNote": "Folders by artist and album, as Jellyfin expects",
+    "library.otherSongs": "Other songs",
     "library.readingTags": "reading tags…",
     "library.recentlyAdded": "Recently added",
     "library.recentlyPlayed": "Recently played",
@@ -482,6 +484,10 @@
       "other": "{count} songs"
     },
     "library.songsJump": "{count} songs · Next/Prev jump A–Z",
+    "library.songsLength": {
+      "one": "{count} song · {length}",
+      "other": "{count} songs · {length}"
+    },
     "library.theCard": "The card",
     "library.topRated": "Top rated",
     "library.unknownArtist": "Unknown artist",
@@ -2501,6 +2507,7 @@
     "rss.keyText": "Search uses Apple’s directory. With a free Podcast Index key ({link}) it finds shows there too.",
     "rss.keyTitle": "More shows in search",
     "rss.listenOnly": "Listen only",
+    "rss.loadingMore": "Loading more shows…",
     "rss.newCount": {
       "one": "{count} new",
       "other": "{count} new"
@@ -2762,7 +2769,7 @@
     "sound.noModel": "No model by that name.",
     "sound.output": "Output",
     "sound.outputPlaying": "{name} · playing",
-    "sound.outputSub": "The one music plays on now is marked “playing”. Changes to another apply when it plays.",
+    "sound.outputSub": "Whose sound you’re changing. Wired headphones and paired Bluetooth devices are here even when they’re not connected; the one music plays on now is marked “playing”.",
     "sound.presetLabel": "Equalizer preset",
     "sound.presetName": "Name this preset",
     "sound.presetNameText": "Kept with the presets, for every output.",
@@ -2784,6 +2791,7 @@
     "spotify.couldntRead": "Couldn't read that file",
     "spotify.download": "Download to the card",
     "spotify.downloading": "Downloading {name} to the card",
+    "spotify.downloadsWhere": "Its progress is in {link}.",
     "spotify.find": "Find songs",
     "spotify.found": "Found",
     "spotify.help": "A Spotify playlist, found on YouTube Music. Paste a public playlist's link for its first 100 songs, or open a file exported from Spotify for all of them. Then download the songs to the card as a playlist, or make them a playlist in your YouTube Music account.",
@@ -2808,7 +2816,6 @@
       "other": "{count} songs"
     },
     "spotify.startOver": "Start over",
-    "spotify.title": "From Spotify",
     "spotify.video": "Video",
     "theme.accent": "Accent",
     "theme.accentHelp": "Colors the selection bar on the menus.",

@@ -346,33 +346,46 @@ void searchRoute(const Request& r, Response& out) {
   out.body = body;
 }
 
-// Apple's charts: the top 50 of a country (in a genre), their feeds from a lookup of all 50 at once
+// Apple's charts: the top 200 of a country (in a genre), 50 at a time from `from`, their feeds from one
+// lookup of those 50; "next" (where the next 50 start) while the chart has more
 void topRoute(const Request& r, Response& out) {
-  std::string cc = country(r), genre = param(r, "genre");
+  std::string cc = country(r), genre = param(r, "genre"), fromText = param(r, "from");
   if (!genre.empty() && genre.find_first_not_of("0123456789") != std::string::npos) return out.error(400, "genre");
-  std::string k = "top|" + cc + "|" + genre, body;
+  if (fromText.size() > 3 || fromText.find_first_not_of("0123456789") != std::string::npos) return out.error(400, "from");
+  constexpr size_t kPage = 50, kChart = 200;
+  size_t from = fromText.empty() ? 0 : size_t(atoi(fromText.c_str()));
+  std::string k = "top|" + cc + "|" + genre + "|" + std::to_string(from), body;
   if (dirCached(k, 6 * 3600000LL, body)) return void(out.body = body);
-  Got g = fetch("https://itunes.apple.com/" + cc + "/rss/toppodcasts/limit=50" + (genre.empty() ? "" : "/genre=" + genre) + "/json");
-  if (g.status != 200) return out.error(502, "upstream");
-  Doc d = readJson(g.body);
-  if (!d) return out.error(502, "upstream");
+  // the chart itself, kept as long: a line a show, "<id> <genre>"
+  std::string ck = "chart|" + cc + "|" + genre, chart;
+  if (!dirCached(ck, 6 * 3600000LL, chart)) {
+    Got g = fetch("https://itunes.apple.com/" + cc + "/rss/toppodcasts/limit=" + std::to_string(kChart) + (genre.empty() ? "" : "/genre=" + genre) + "/json");
+    if (g.status != 200) return out.error(502, "upstream");
+    Doc d = readJson(g.body);
+    if (!d) return out.error(502, "upstream");
+    auto take = [&](yyjson_val* e) {
+      int64_t id = num(path(e, "id", "attributes", "im:id"));
+      if (id) chart += std::to_string(id) + " " + str(path(e, "category", "attributes", "label")) + "\n";
+    };
+    yyjson_val* entries = path(yyjson_doc_get_root(d.get()), "feed", "entry");
+    if (yyjson_is_arr(entries)) each(entries, take);
+    else if (yyjson_is_obj(entries)) take(entries);
+    dirKeep(ck, chart);
+  }
   std::vector<int64_t> ids;
-  std::map<int64_t, Show> named;
-  yyjson_val* entries = path(yyjson_doc_get_root(d.get()), "feed", "entry");
-  auto take = [&](yyjson_val* e) {
-    int64_t id = num(path(e, "id", "attributes", "im:id"));
-    if (!id) return;
-    ids.push_back(id);
-    Show s;
-    s.title = str(path(e, "im:name", "label")), s.author = str(path(e, "im:artist", "label"));
-    s.genre = str(path(e, "category", "attributes", "label"));
-    named[id] = s;
-  };
-  if (yyjson_is_arr(entries)) each(entries, take);
-  else if (yyjson_is_obj(entries)) take(entries);
-  if (ids.empty()) return void(out.body = "{\"items\":[]}");
+  std::map<int64_t, std::string> genreOf;
+  for (size_t at = 0; at < chart.size();) {
+    size_t nl = chart.find('\n', at), sp = chart.find(' ', at);
+    if (nl == std::string::npos) break;
+    int64_t id = atoll(chart.c_str() + at);
+    if (id) ids.push_back(id), genreOf[id] = sp < nl ? chart.substr(sp + 1, nl - sp - 1) : "";
+    at = nl + 1;
+  }
+  size_t to = std::min(ids.size(), from + kPage);
+  std::string next = to < ids.size() ? std::to_string(to) : "null";
+  if (from >= to) return void(out.body = "{\"items\":[],\"next\":null}");
   std::string list;
-  for (size_t i = 0; i < ids.size(); i++) list += (i ? "," : "") + std::to_string(ids[i]);
+  for (size_t i = from; i < to; i++) list += (i > from ? "," : "") + std::to_string(ids[i]);
   Got l = fetch("https://itunes.apple.com/lookup?entity=podcast&country=" + cc + "&id=" + list);
   if (l.status != 200) return out.error(502, "upstream");
   Doc ld = readJson(l.body);
@@ -383,14 +396,14 @@ void topRoute(const Request& r, Response& out) {
   for (Show& s : found) byId[s.apple] = s;
   std::string items;
   int n = 0;
-  for (int64_t id : ids) {
-    auto it = byId.find(id);
+  for (size_t i = from; i < to; i++) {
+    auto it = byId.find(ids[i]);
     if (it == byId.end()) continue;  // no feed (Apple's own)
     Show s = it->second;
-    if (s.genre.empty()) s.genre = named[id].genre;
+    if (s.genre.empty()) s.genre = genreOf[ids[i]];
     items += (n++ ? "," : "") + showJson(s);
   }
-  body = "{\"items\":[" + items + "]}";
+  body = "{\"items\":[" + items + "],\"next\":" + next + "}";
   dirKeep(k, body);
   out.body = body;
 }

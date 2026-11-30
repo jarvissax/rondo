@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { id: 'library', label: () => t('common.library'), tile: 'device', glyph: 'library', tab: true },
   { id: 'radio', label: () => t('nav.fmRadio'), short: () => t('common.radio'), tile: 'radio', glyph: 'radio', tab: true },
   { id: 'youtube', label: () => 'YouTube', brand: 'video', tab: true },
+  { id: 'spotify', label: () => 'Spotify', brand: 'spotify' },
   { id: 'podcasts', label: () => t('podcasts.title'), tile: 'podcasts', glyph: 'podcast', tab: true },
   { group: () => t('nav.connections') },
   { id: 'wifi', label: () => 'Wi-Fi', tile: 'wifi', glyph: 'wifi' },

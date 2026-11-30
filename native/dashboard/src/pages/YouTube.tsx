@@ -1,5 +1,5 @@
 // YouTube: where YouTube and YouTube Music come from (directly, or through the Rondo server), the
-// account, playback, From Spotify and Downloads
+// account, playback and Downloads (a Spotify playlist has its own page: Spotify.tsx)
 import { onSettled, Show } from 'solid-js';
 import { api, isPairing, reason } from '../lib/api';
 import { saveSetting, server, settings, type Server as Srv } from '../lib/cache';
@@ -11,7 +11,6 @@ import { Html } from '../ui/sheet';
 import { toast } from '../ui/toast';
 import { Account, loadYtAccount } from './youtube/Account';
 import { DownloadsSection } from './youtube/Downloads';
-import { SpotifySection } from './youtube/Spotify';
 import { SetRow } from './Settings';
 
 export function YouTube() {
@@ -46,7 +45,6 @@ export function YouTube() {
           )}
         </Loaded>
       </div>
-      <SpotifySection />
       <DownloadsSection />
     </section>
   );

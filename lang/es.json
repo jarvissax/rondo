@@ -412,6 +412,7 @@
     "library.added": "Añadido",
     "library.albumArtists": "Artistas del álbum",
     "library.albums": "Álbumes",
+    "library.allSongs": "Todas las canciones",
     "library.allVideos": "Todos los videos",
     "library.artists": "Artistas",
     "library.browse": "Explorar",
@@ -454,6 +455,7 @@
     "library.noVideosHere": "No hay videos aquí",
     "library.nothingMatches": "Nada en la tarjeta coincide",
     "library.organizeNote": "Carpetas por artista y álbum, como espera Jellyfin",
+    "library.otherSongs": "Otras canciones",
     "library.readingTags": "leyendo…",
     "library.recentlyAdded": "Añadidos recientemente",
     "library.recentlyPlayed": "Reproducidos recientemente",
@@ -482,6 +484,10 @@
       "other": "{count} canciones"
     },
     "library.songsJump": "{count} canciones · Sig./Ant. saltan A–Z",
+    "library.songsLength": {
+      "one": "{count} canción · {length}",
+      "other": "{count} canciones · {length}"
+    },
     "library.theCard": "La tarjeta",
     "library.topRated": "Mejor valoradas",
     "library.unknownArtist": "Artista desconocido",
@@ -2661,7 +2667,7 @@
     "sound.noModel": "No hay ningún modelo con ese nombre.",
     "sound.output": "Salida",
     "sound.outputPlaying": "{name} · sonando",
-    "sound.outputSub": "La salida en la que suena la música ahora está marcada como “sonando”. Los cambios en otra se aplican cuando suena.",
+    "sound.outputSub": "De cuál cambias el sonido. Los auriculares con cable y los dispositivos Bluetooth vinculados aparecen aunque no estén conectados; la salida en la que suena la música ahora está marcada como “sonando”.",
     "sound.presetLabel": "Preajuste del ecualizador",
     "sound.presetName": "Ponle nombre a este preajuste",
     "sound.presetNameText": "Se guarda con los preajustes, para todas las salidas.",
@@ -2832,6 +2838,7 @@
     "rss.nothingCharts": "Apple no tiene una lista para esto.",
     "rss.downloadingPct": "{pct} %",
     "rss.onCard": "En tarjeta",
+    "rss.loadingMore": "Cargando más programas…",
     "rss.newCount": {
       "one": "{count} nuevo",
       "other": "{count} nuevos"
@@ -2941,6 +2948,7 @@
     "spotify.couldntRead": "No se pudo leer ese archivo",
     "spotify.download": "Descargar a la tarjeta",
     "spotify.downloading": "Descargando {name} a la tarjeta",
+    "spotify.downloadsWhere": "Su progreso está en {link}.",
     "spotify.find": "Buscar canciones",
     "spotify.found": "Encontradas",
     "spotify.help": "Una playlist de Spotify, encontrada en YouTube Music. Pega el enlace de una playlist pública para sus primeras 100 canciones, o abre un archivo exportado de Spotify para todas. Luego descarga las canciones a la tarjeta como una playlist, o conviértelas en una playlist de tu cuenta de YouTube Music.",
@@ -2965,7 +2973,6 @@
       "other": "{count} canciones"
     },
     "spotify.startOver": "Empezar de nuevo",
-    "spotify.title": "De Spotify",
     "spotify.video": "Vídeo"
   },
   "admin": {

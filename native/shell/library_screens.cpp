@@ -4,6 +4,7 @@
 
 #include <time.h>
 
+#include <map>
 #include <random>
 #include <set>
 
@@ -130,18 +131,113 @@ class LocalSongsScreen : public LetterListScreen {
     g_player.playQueue(paths, k);
     openNowPlaying();
   }
-  void shuffleAll() {
+  void shuffleAll() { playShuffled(tracks_); }
+  std::vector<const Track*> tracks_;
+  bool alphabetical_, showArtist_;
+  int first_ = 0;
+
+ public:
+  static void playShuffled(const std::vector<const Track*>& tracks) {
     std::vector<std::string> paths;
-    for (const Track* t : tracks_) paths.push_back(t->path);
+    for (const Track* t : tracks) paths.push_back(t->path);
     static std::mt19937 rng(uint32_t(time(nullptr)));
     std::shuffle(paths.begin(), paths.end(), rng);
     g_player.playQueue(paths, 0);
     openNowPlaying();
   }
-  std::vector<const Track*> tracks_;
-  bool alphabetical_, showArtist_;
-  int first_ = 0;
 };
+
+// An artist (Library › Artists or Album artists, or found by a search), as on the iPod: All songs,
+// Shuffle, then their albums, oldest first, each opening its songs in track order. Songs with no
+// album name last, as Other songs. (Issue #9; before, the artist opened All songs at once.)
+class LocalArtistScreen : public ShellListScreen {
+ public:
+  LocalArtistScreen(std::string name, std::vector<const Track*> tracks) : ShellListScreen(std::move(name)), tracks_(std::move(tracks)) {
+    build();
+  }
+  // a song deleted meanwhile drops out
+  void onShow() override {
+    size_t before = tracks_.size();
+    tracks_.erase(std::remove_if(tracks_.begin(), tracks_.end(), [](const Track* t) { return t->gone; }), tracks_.end());
+    if (tracks_.size() != before) build();
+  }
+
+ private:
+  struct Album {
+    std::string name;
+    std::vector<const Track*> songs;
+    int year = 0;
+  };
+  void push(std::string title, std::vector<const Track*> songs) {
+    g_app->push(std::unique_ptr<Screen>(new LocalSongsScreen(std::move(title), std::move(songs), false, false)));
+  }
+  void build() {
+    // the artist's songs come album by album (A–Z), each in disc and track order (core/library.cpp)
+    std::vector<Album> albums;
+    std::map<std::string, size_t> at;
+    std::vector<const Track*> loose;
+    long long seconds = 0;
+    for (const Track* t : tracks_) {
+      if (t->durationSec > 0) seconds += t->durationSec;
+      if (t->album.empty()) {
+        loose.push_back(t);
+        continue;
+      }
+      auto it = at.emplace(fold(t->album), albums.size()).first;
+      if (it->second == albums.size()) albums.push_back({t->album, {}, 0});
+      albums[it->second].songs.push_back(t);
+    }
+    for (Album& a : albums) a.year = Library::yearOf(a.songs);
+    std::stable_sort(albums.begin(), albums.end(), [](const Album& a, const Album& b) {
+      if ((a.year == 0) != (b.year == 0)) return b.year == 0;  // the ones without a year after the rest
+      return a.year < b.year;                                  // the same year: A–Z, as they came
+    });
+
+    std::vector<Row> rows;
+    Row all;
+    all.title = tr("library.allSongs");
+    all.tile = &tiles::songs;
+    all.subtitle = seconds > 0 ? tr("library.songsLength", {{"count", tracks_.size()}, {"length", formatTime(int(seconds))}})
+                               : tr("library.songsHeader", {{"count", tracks_.size()}});
+    all.chevron = true;
+    all.onSelect = [this] { push(title_, tracks_); };
+    rows.push_back(std::move(all));
+    if (tracks_.size() > 1) {
+      Row sh;
+      sh.title = tr("library.shuffle");
+      sh.tile = &tiles::shuffle;
+      sh.onSelect = [this] { LocalSongsScreen::playShuffled(tracks_); };
+      rows.push_back(std::move(sh));
+    }
+    for (const Album& a : albums) {
+      Row r;
+      r.title = a.name;
+      if (a.year) r.subtitle = std::to_string(a.year);
+      r.trailing = std::to_string(a.songs.size());
+      r.thumb = a.songs.front()->path;
+      r.chevron = true;
+      r.onSelect = [this, name = a.name, songs = a.songs] { push(name, songs); };
+      rows.push_back(std::move(r));
+    }
+    if (!loose.empty()) {
+      Row r;
+      r.title = tr("library.otherSongs");
+      r.trailing = std::to_string(loose.size());
+      r.thumb = loose.front()->path;
+      r.chevron = true;
+      r.onSelect = [this, loose] { push(tr("library.otherSongs"), loose); };
+      rows.push_back(std::move(r));
+    }
+    list_.setRows(std::move(rows), true);
+  }
+  std::vector<const Track*> tracks_;
+};
+
+// what an artist's or an album's row opens
+std::unique_ptr<Screen> openGroup(const std::string& name, const std::vector<const Track*>& tracks, bool artist, bool showArtist) {
+  if (artist) return std::unique_ptr<Screen>(new LocalArtistScreen(name, tracks));
+  return std::unique_ptr<Screen>(new LocalSongsScreen(name, tracks, false, showArtist));
+}
 
 class LocalGroupsScreen : public LetterListScreen {
  public:
@@ -161,9 +257,7 @@ class LocalGroupsScreen : public LetterListScreen {
       r.trailing = std::to_string(g.second.size());
       if (!g.second.empty()) r.thumb = g.second.front()->path;
       r.chevron = true;
-      r.onSelect = [this, i] {
-        g_app->push(std::unique_ptr<Screen>(new LocalSongsScreen(groupTitle(groups_[i].first), groups_[i].second, false, false)));
-      };
+      r.onSelect = [this, i, scope] { g_app->push(openGroup(groupTitle(groups_[i].first), groups_[i].second, scope == Scope::Artists, false)); };
       rows.push_back(std::move(r));
     }
     list_.setRows(std::move(rows));
@@ -442,7 +536,7 @@ class LibrarySearchScreen : public Screen {
     }
     return s + " \xc2\xb7 " + (showing_ ? tr("library.found.backToTyping") : tr("library.found.showToSee"));
   }
-  Row group(const Library::Group& g) {
+  Row group(const Library::Group& g, bool artist) {
     Row r;
     r.title = groupTitle(g.first);
     std::vector<std::string> paths;
@@ -454,7 +548,7 @@ class LibrarySearchScreen : public Screen {
     auto tracks = g.second;
     std::string name = groupTitle(g.first);
     if (!addTo_.empty()) r.onSelect = [this, paths] { add(paths); };
-    else r.onSelect = [name, tracks] { g_app->push(std::unique_ptr<Screen>(new LocalSongsScreen(name, tracks, false, true))); };
+    else r.onSelect = [name, tracks, artist] { g_app->push(openGroup(name, tracks, artist, true)); };
     return r;
   }
   void add(const std::vector<std::string>& paths) {
@@ -472,9 +566,9 @@ class LibrarySearchScreen : public Screen {
       rows.push_back(h);
     };
     if (!found_.artists.empty()) header(tr("library.artists"));
-    for (auto& g : found_.artists) rows.push_back(group(g));
+    for (auto& g : found_.artists) rows.push_back(group(g, true));
     if (!found_.albums.empty()) header(tr("library.albums"));
-    for (auto& g : found_.albums) rows.push_back(group(g));
+    for (auto& g : found_.albums) rows.push_back(group(g, false));
     if (!found_.songs.empty()) header(tr("library.songs"));
     // one list for every song row to play from (a copy each grew with the square of the matches)
     auto songs = std::make_shared<std::vector<std::string>>();

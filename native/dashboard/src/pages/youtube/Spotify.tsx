@@ -5,13 +5,13 @@
 // the songs picked go to the card as a playlist, or become a private playlist in the YouTube Music account.
 import { createSignal, For, onSettled, Show } from 'solid-js';
 import { del, get, isPairing, post, said } from '../../lib/api';
-import { fmtDur, fmtTime } from '../../lib/format';
-import { t } from '../../lib/i18n';
+import { esc, fmtDur, fmtTime } from '../../lib/format';
+import { html, t, th } from '../../lib/i18n';
 import { resource } from '../../lib/resource';
 import { onPairAgain, route } from '../../lib/state';
 import { Icon } from '../../ui/icons';
 import { Loaded } from '../../ui/kit';
-import { openSheet } from '../../ui/sheet';
+import { Html, openSheet } from '../../ui/sheet';
 import { toast } from '../../ui/toast';
 import { showDownloads, type Downloads } from './Downloads';
 
@@ -24,6 +24,7 @@ const imp = resource(() => get<Import>('/api/spotify'));
 onPairAgain(imp.clear);
 // the YouTube Music playlist made from it (its id), shown under the buttons
 const [made, setMade] = createSignal<{ key: string; id: string } | null>(null);
+const [sent, setSent] = createSignal<string | null>(null);  // the import whose download started (its progress: YouTube › Downloads)
 let timer = 0;
 async function loadImport() {
   clearTimeout(timer);
@@ -136,8 +137,6 @@ export function SpotifySection() {
   onSettled(() => { void loadImport(); return () => clearTimeout(timer); });
   return (
     <>
-      <h2 class="gh">{t('spotify.title')}</h2>
-      <p class="help">{t('spotify.help')}</p>
       <div>
         <Loaded of={imp} rows={1} error={(why) => t('spotify.couldntLoad', { reason: why })}>
           {(d) => <Show when={d().total} fallback={<Start />}><Review d={d()} /></Show>}
@@ -217,7 +216,7 @@ function Review(props: { d: Import }) {
       <Show when={!props.d.running}>
         <div class="sp-actions">
           <button class="btn btn-primary" type="button" onClick={async () => {
-            try { showDownloads(await post<Downloads>('/api/spotify/download', {})); toast(t('spotify.downloading', { name: props.d.name })); }
+            try { showDownloads(await post<Downloads>('/api/spotify/download', {})); setSent(props.d.key); toast(t('spotify.downloading', { name: props.d.name })); }
             catch (e) { if (!isPairing(e)) toast(said(e), 'err'); }
           }}><Icon name="download" /><span>{t('spotify.download')}</span></button>
           <button class={['btn', { 'is-busy': adding() }]} type="button" disabled={adding()} onClick={async () => {
@@ -237,6 +236,9 @@ function Review(props: { d: Import }) {
             </Show>
           </span>
         </div>
+        <Show when={sent() === props.d.key}>
+          <p class="help"><Html html={th('spotify.downloadsWhere', { link: html(`<a class="link" href="#youtube">${esc(`YouTube › ${t('downloads.title')}`)}</a>`) })} /></p>
+        </Show>
         {group(t('spotify.check'), t('spotify.checkHelp'), unsure(), true)}
         {group(t('spotify.missing'), '', missing(), true)}
         {group(t('spotify.found'), '', found(), !unsure().length && !missing().length)}

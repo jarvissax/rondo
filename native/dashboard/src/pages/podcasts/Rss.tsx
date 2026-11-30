@@ -2,13 +2,13 @@
 // the Rondo's lists (Continue listening, Episodes up next, New episodes, Save for later, Downloaded), a
 // search of Apple's directory (and Podcast Index's with a key), Apple's charts, a show's page, a show
 // added by its feed's address, OPML in and out.
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, onSettled, Show } from 'solid-js';
 import { api, get, isPairing, post, reason, type ApiError } from '../../lib/api';
 import { dateLocale } from '../../lib/format';
 import { html, L, t, th } from '../../lib/i18n';
 import { needPair, onPairAgain, route, session } from '../../lib/state';
 import { Art } from '../../ui/art';
-import { Icon } from '../../ui/icons';
+import { Icon, Spinner } from '../../ui/icons';
 import { chooseSheet, confirmSheet, Html, openSheet } from '../../ui/sheet';
 import { toast } from '../../ui/toast';
 import { Back, EpRow, podSpeedText, Sec, sheetButton, SheetButtons, ShowRow, speedOptions, thumbOf, tookPlayer } from './common';
@@ -39,7 +39,8 @@ const [state, setState] = createSignal<State | null>(null);
 const [stateError, setStateError] = createSignal<unknown>(null);
 const [show, setShow] = createSignal<{ loading?: boolean; error?: string; show?: RssShow; episodes?: RssEp[] } | null>(null);
 const [search, setSearch] = createSignal<{ q: string; items: RssShow[]; loading?: boolean; error?: unknown } | null>(null);
-const [top, setTop] = createSignal<{ items: RssShow[]; loading?: boolean; error?: unknown } | null>(null);
+// Apple's chart, 50 shows at a time: next is where the next 50 start (null: no more); more: those under way
+const [top, setTop] = createSignal<{ items: RssShow[]; loading?: boolean; error?: unknown; next?: number | null; more?: 'loading' | 'failed' } | null>(null);
 const [genre, setGenre] = createSignal(0);
 const [shown, setShown] = createSignal(100);
 const [importAsked, setImportAsked] = createSignal(false);
@@ -97,11 +98,46 @@ async function doSearch(q: string) {
   try { const res = await get<{ items?: RssShow[] }>(`/api/rss/search?q=${encodeURIComponent(q)}`, { timeout: 45000 }); setSearch({ q, items: res.items || [] }); }
   catch (e) { if (!isPairing(e)) setSearch({ q, items: [], error: e }); }
 }
+type TopPage = { items?: RssShow[]; next?: number | null };
+let topAsked = 0;  // a newer chart (another category) drops the answers of the one before
+let nearEnd = false;  // the list's end is near the screen (LoadMore)
 async function loadTop(g = genre()) {  // g: the category just picked (genre() gives it only next tick)
+  const mine = ++topAsked;
   setRssView('top');
   setTop({ items: [], loading: true });
-  try { const res = await get<{ items?: RssShow[] }>(`/api/rss/top${g ? `?genre=${g}` : ''}`, { timeout: 45000 }); setTop({ items: res.items || [] }); }
-  catch (e) { if (!isPairing(e)) setTop({ items: [], error: e }); }
+  try {
+    const res = await get<TopPage>(`/api/rss/top${g ? `?genre=${g}` : ''}`, { timeout: 45000 });
+    if (mine === topAsked) setTop({ items: res.items || [], next: res.next ?? null });
+  } catch (e) { if (mine === topAsked && !isPairing(e)) setTop({ items: [], error: e }); }
+}
+// the next 50 of the chart, as the end of the list nears the screen
+async function loadMoreTop() {
+  const tp = top(), mine = topAsked, g = genre();
+  if (!tp || tp.loading || tp.next == null || tp.more === 'loading') return;
+  setTop({ ...tp, more: 'loading' });
+  try {
+    const res = await get<TopPage>(`/api/rss/top?${g ? `genre=${g}&` : ''}from=${tp.next}`, { timeout: 45000 });
+    if (mine !== topAsked) return;
+    const have = new Set(tp.items.map((x) => x.id));
+    setTop({ items: [...tp.items, ...(res.items || []).filter((x) => !have.has(x.id))], next: res.next ?? null });
+    if (nearEnd) queueMicrotask(() => void loadMoreTop());  // still near the end (a tall window): on to the next 50
+  } catch (e) { if (mine === topAsked && !isPairing(e)) setTop({ ...tp, more: 'failed' }); }
+}
+function LoadMore() {
+  let el!: HTMLDivElement;
+  onSettled(() => {
+    const io = new IntersectionObserver((es) => { nearEnd = !!es[0]?.isIntersecting; if (nearEnd) void loadMoreTop(); }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => { io.disconnect(); nearEnd = false; };
+  });
+  return (
+    <div class="lib-more" ref={(x) => { el = x; }}>
+      <Show when={top()?.more === 'failed'} fallback={<Show when={top()?.more === 'loading'}><span class="scan-note"><Spinner />{t('rss.loadingMore')}</span></Show>}>
+        <span>{t('rss.couldntCharts')}</span>
+        <button class="btn btn-sm" type="button" onClick={() => void loadMoreTop()}>{t('common.tryAgain')}</button>
+      </Show>
+    </div>
+  );
 }
 function back() {
   const to = rssView() === 'show' && prev && prev !== 'show' && prev !== 'home' ? prev : 'home';
@@ -258,6 +294,7 @@ export function RssPart() {
                 </div>
                 <Sec loading={tp().loading} empty={tp().items.length ? '' : tp().error ? `${t('rss.couldntCharts')} ${reason(tp().error)}` : t('rss.nothingCharts')}>
                   <For each={tp().items} keyed={(x) => x.id}>{(x, i) => <ShowItem s={x()} rank={i() + 1} />}</For>
+                  <Show when={tp().next != null}><LoadMore /></Show>
                 </Sec>
               </>
             )}

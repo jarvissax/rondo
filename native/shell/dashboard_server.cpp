@@ -956,6 +956,34 @@ void returnArtApi(std::unique_ptr<ArtApi> a) {
   pthread_mutex_unlock(&g_artApiMu);
 }
 
+// The podcast directory's shows (a search, the top shows) with a "thumb" beside each picture's "art":
+// the picture through this Rondo, as its own lists and a show's page load it (a directory picture's
+// own link isn't one /api/thumb takes)
+static std::string withThumbs(const std::string& body) {
+  yyjson_doc* d = yyjson_read(body.data(), body.size(), 0);
+  yyjson_mut_doc* m = d ? yyjson_doc_mut_copy(d, nullptr) : nullptr;
+  if (d) yyjson_doc_free(d);
+  if (!m) return body;
+  yyjson_mut_val* items = yyjson_mut_obj_get(yyjson_mut_doc_get_root(m), "items");
+  if (yyjson_mut_is_arr(items)) {
+    size_t i, n;
+    yyjson_mut_val* it;
+    yyjson_mut_arr_foreach(items, i, n, it) {
+      yyjson_mut_val* art = yyjson_mut_obj_get(it, "art");
+      if (!yyjson_mut_is_str(art) || yyjson_mut_obj_get(it, "thumb")) continue;
+      std::string t = rssArt(std::string(yyjson_mut_get_str(art), yyjson_mut_get_len(art)));
+      if (!t.empty()) yyjson_mut_obj_add_strncpy(m, it, "thumb", t.data(), t.size());
+    }
+  }
+  size_t len = 0;
+  char* out = yyjson_mut_write(m, 0, &len);
+  yyjson_mut_doc_free(m);
+  if (!out) return body;
+  std::string s(out, len);
+  free(out);
+  return s;
+}
+
 // YouTube Music and YouTube artwork through the Rondo server, or direct mode's local one
 Response Server::thumb(const std::string& path) {
   // the server's (or direct mode's) /thumb, or an RSS podcast's picture through the Y1's local server
@@ -2457,17 +2485,20 @@ Response Server::api(Request& r, const std::string& path) {
     });
   }
   if ((path == "/rss/search" || path == "/rss/top") && m == "GET") {
-    std::string q = r.param("q"), genre = r.param("genre");
+    std::string q = r.param("q"), genre = r.param("genre"), from = r.param("from");  // from: the top shows' next 50
     if (path == "/rss/search" && (q.empty() || q.size() > 200)) return error(400, "query");
     if (!genre.empty() && genre.find_first_not_of("0123456789") != std::string::npos) return error(400, "genre");
+    if (from.size() > 3 || from.find_first_not_of("0123456789") != std::string::npos) return error(400, "from");
     std::string country;
     onUi([&country] { return country = rssCountry(), json("{}"); });
-    std::string p = std::string(Api::kLocal) + (path == "/rss/search" ? "rss/search?q=" + Api::escape(q) + "&" : "rss/top?" + (genre.empty() ? "" : "genre=" + genre + "&")) +
+    std::string p = std::string(Api::kLocal) +
+                    (path == "/rss/search" ? "rss/search?q=" + Api::escape(q) + "&"
+                                           : "rss/top?" + (genre.empty() ? "" : "genre=" + genre + "&") + (from.empty() ? "" : "from=" + from + "&")) +
                     "country=" + country;
     std::string body;
     int st = coreCall(false, p, "", body, 40000);
     if (st != 200) return error(st == 429 ? 429 : st == 0 ? 504 : 502, st == 429 ? "busy" : st == 0 ? "offline" : "upstream");
-    return json(body);
+    return json(withThumbs(body));
   }
   if (path == "/rss/show" && m == "GET") {
     RssShow s;

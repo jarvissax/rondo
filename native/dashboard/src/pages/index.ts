@@ -8,6 +8,7 @@ import { Radio } from './Radio';
 import { Server } from './Server';
 import { Settings } from './Settings';
 import { Sound } from './Sound';
+import { Spotify } from './Spotify';
 import { Theme } from './Theme';
 import { Wifi } from './Wifi';
 import { YouTube } from './YouTube';
@@ -23,5 +24,6 @@ export const PAGES: Record<string, Component> = {
   theme: Theme,
   server: Server,
   youtube: YouTube,
+  spotify: Spotify,
   podcasts: Podcasts,
 };
