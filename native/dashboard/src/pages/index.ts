@@ -2,6 +2,7 @@
 import type { Component } from 'solid-js';
 import { Bluetooth } from './Bluetooth';
 import { Overview } from './Overview';
+import { Podcasts } from './Podcasts';
 import { Radio } from './Radio';
 import { Server } from './Server';
 import { Settings } from './Settings';
@@ -20,4 +21,5 @@ export const PAGES: Record<string, Component> = {
   theme: Theme,
   server: Server,
   youtube: YouTube,
+  podcasts: Podcasts,
 };
