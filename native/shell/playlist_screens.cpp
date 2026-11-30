@@ -324,7 +324,7 @@ class PlaylistMenuScreen : public ShellListScreen {
   void youtube(const std::string& name) {
     std::string title = Playlist{name, {}, true}.title(), id = playlistDownloadOf(name);
     std::vector<Row> rows;
-    if (!id.empty()) {
+    if (!id.empty() && !importedPlaylist(id)) {
       Row up;
       up.title = tr("playlists.updateDownload");
       up.subtitle = tr("playlists.updateDownloadNote");

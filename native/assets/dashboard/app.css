@@ -1210,6 +1210,23 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .dl-bar > span { display: block; height: 100%; background: var(--accent, #ff2d55); transition: width .4s ease; }
 .dl-row .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-bar.is-still > span { background: var(--text-2); opacity: .5; }  /* paused or waiting: what it has */
+/* From Spotify: a link and Find songs, or a file; then the songs to check, the actions */
+.sp-form { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 14px; }
+.sp-form input { width: 100%; min-width: 0; }
+.sp-file { cursor: pointer; }
+.sp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
+.sp-made { color: var(--text-2); font-size: 14px; }
+.sp-group > summary::-webkit-details-marker { display: none; }
+.sp-group > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.sp-group > summary .i { width: 14px; height: 14px; color: var(--text-2); transition: transform .15s ease; }
+.sp-group[open] > summary .i { transform: rotate(90deg); }
+.sp-select { display: flex; margin-top: 8px; max-width: 100%; }
+.sp-select select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.sp-none { margin-top: 4px; }
+.sp-limited { text-align: left; }
+.sp-choose { max-height: 50vh; overflow: auto; }
+.sp-choose .row { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr 1fr; } .sp-form input { grid-column: 1 / -1; } }
 .dl-h { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 20px 4px 8px; }
 #dlRows > .group:first-child { margin-top: 14px; }
 .dl-row .btn + .btn { margin-left: -4px; }

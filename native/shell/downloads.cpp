@@ -1,5 +1,6 @@
 // Downloads; see downloads.h.
 #include "downloads.h"
+#include "../core/fold.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -881,6 +882,44 @@ std::string episodeFile(const SongInfo& s, const std::string& id) {
   return podcastDownloadDir() + "/" + show + "/" + title + " [" + id + "].m4a";
 }
 
+// A video's title as a song's: "Alone (Official Music Video)" -> "Alone"; its brackets that only say what
+// kind of video it is go ("(Official Audio)", "[Lyric Video]", "(Visualizer)", "(HD)"), others stay
+std::string withoutVideoNote(const std::string& title) {
+  static const char* const kNotes[] = {"official", "music", "video", "audio", "lyric", "lyrics", "visualizer", "visualiser", "hd", "4k", "remastered", "with", "mv"};
+  std::string out;
+  size_t i = 0;
+  while (i < title.size()) {
+    char open = title[i];
+    size_t close = open == '(' ? title.find(')', i) : open == '[' ? title.find(']', i) : std::string::npos;
+    if (close == std::string::npos) {
+      out += title[i++];
+      continue;
+    }
+    std::string inside = fold(title.substr(i + 1, close - i - 1));
+    bool note = !inside.empty(), any = false;
+    size_t w = 0;
+    while (w < inside.size() && note) {
+      size_t e = inside.find_first_of(" -/", w);
+      std::string word = inside.substr(w, e == std::string::npos ? std::string::npos : e - w);
+      if (!word.empty()) {
+        bool known = false;
+        for (const char* n : kNotes) known = known || word == n;
+        note = known, any = true;
+      }
+      w = e == std::string::npos ? inside.size() : e + 1;
+    }
+    if (note && any) {
+      while (!out.empty() && out.back() == ' ') out.pop_back();
+      i = close + 1;
+    } else {
+      out += title.substr(i, close - i + 1);
+      i = close + 1;
+    }
+  }
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  return out.empty() ? title : out;
+}
+
 void startSong() {
   DownloadJob* j = current();
   uint32_t gen = g_generation;
@@ -912,6 +951,7 @@ void startSong() {
         if (num("durationSec") > 0) s.seconds = num("durationSec");
         yyjson_doc_free(d);
       }
+    if (s.album.empty()) s.title = withoutVideoNote(s.title);  // a video saved as a song (an import's)
     g_song = s;
     j->title = s.title;
     g_core.get("/resolve/" + Api::escape(id), 0, [gen](int status, const std::string& body) {
@@ -1076,6 +1116,7 @@ void fetchMissingCovers() {
   g_coverAt = now_ns();
   for (auto& [pid, r] : g_lists) {
     if (g_coverTried.count(pid) || g_loads.count(pid) || !Playlists::coverOf(listCoverBase(r.name) + ".m3u8").empty()) continue;
+    if (importedPlaylist(pid) && r.thumb.empty()) continue;  // not on YouTube to ask
     if (!online() || !cardMounted()) return;
     g_coverTried.insert(pid);
     if (!r.thumb.empty()) return saveListCover(pid, r.thumb);
@@ -1716,10 +1757,27 @@ bool deleteSong(const std::string& file) {
 
 // ---- downloaded playlists ----
 
+bool importedPlaylist(const std::string& id) { return id.compare(0, 7, "spotify") == 0; }
+
+void downloadSongList(const std::string& key, const std::string& title, const std::vector<Item>& songs) {
+  ensureRead();
+  readSongs();
+  if (key.empty()) return;
+  ListLoad l;
+  l.title = title.empty() ? "Playlist" : title;
+  l.items = songs;
+  l.at = time(nullptr);
+  playlistLoaded(key, l);
+}
+
 bool downloadPlaylist(const std::string& id, const std::string& title) {
   ensureRead();
   readSongs();
   if (id.empty()) return false;
+  if (importedPlaylist(id)) {  // not on YouTube: imported again from the dashboard instead
+    g_app->toast(tr("downloads.importAgain"));
+    return false;
+  }
   if (g_loads.count(id)) {
     g_app->toast(tr("downloads.gettingSongs"));
     return false;

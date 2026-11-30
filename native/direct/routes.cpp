@@ -118,7 +118,7 @@ int bodyFlag(const std::string& body, const char* name) {
   return v && yyjson_is_bool(v) ? (yyjson_is_true(v) ? 1 : 0) : -1;
 }
 
-// the podcast actions (server/src/browse.ts's POST routes): {"saved"}, {"later"}, {"played"}
+// the POST routes (server/src/browse.ts): the podcast actions ({"saved"}, {"later"}, {"played"}), a new playlist
 void post(const Request& r, Response& out) {
   const std::string& p = r.path;
   auto done = [&](bool ok, const char* name, int on, const std::vector<std::string>& stale) {
@@ -143,6 +143,31 @@ void post(const Request& r, Response& out) {
     if (!signedIn()) return out.error(503, "no_cookies");
     bool ok = !strcmp(what, "later") ? podcasts::later(id, on) : podcasts::played(id, on);
     return done(ok, what, on, {"/music/podcast", "/music/episode/" + id});
+  }
+  // a new private playlist of these songs (the dashboard's Spotify import): {"id"}
+  if (p == "/music/playlists") {
+    Doc d(yyjson_read(r.body.data(), r.body.size(), 0));
+    std::string title = str(key(root(d), "title"));
+    while (!title.empty() && isspace((unsigned char)title.back())) title.pop_back();
+    while (!title.empty() && isspace((unsigned char)title[0])) title.erase(0, 1);
+    if (title.size() > 150) title.resize(150);  // (bytes; browse.ts counts characters)
+    std::vector<std::string> ids;
+    bool bad = false;
+    J a = key(root(d), "ids");
+    size_t i, n;
+    J v;
+    if (a && yyjson_is_arr(a)) yyjson_arr_foreach(a, i, n, v) {
+        std::string id = str(v);
+        if (!isVideoId(id)) bad = true;
+        ids.push_back(id);
+      }
+    if (title.empty() || ids.empty() || ids.size() > 5000 || bad) return out.error(400, "body");
+    if (!signedIn()) return out.error(503, "no_cookies");
+    std::string id = music::createPlaylist(title, ids);
+    if (id.empty()) return out.error(502, "browse");
+    forgetCached({"/music/library"});
+    out.body = "{\"id\":" + quote(id) + "}";
+    return;
   }
   out.error(404, "not_found");
 }

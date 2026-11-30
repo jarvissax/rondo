@@ -3,6 +3,7 @@
 // page headers). Each returns the route's JSON, or "" when YouTube couldn't be asked.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "model.h"
 
@@ -19,6 +20,9 @@ std::string next(const std::string& videoId);                  // /music/next/:i
 // albumId, year, track, tracks, cover, durationSec} (album, year, track: "" or 0 when YouTube doesn't say)
 std::string song(const std::string& videoId);
 std::string library();  // /music/library, signed in: the account's playlists, Liked music first: {playlists}
+// POST /music/playlists, signed in: a new private playlist of these songs (the first 100, the rest added
+// 100 at a time, as browse.ts's playlistCreate): its id, "" when YouTube couldn't make it
+std::string createPlaylist(const std::string& title, const std::vector<std::string>& ids);
 
 // A song's lyrics as YouTube Music has them (timed when it can): {synced, plain} JSON members, or ""
 struct Lyrics {

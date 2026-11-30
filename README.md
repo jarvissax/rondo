@@ -176,7 +176,8 @@ Open **Settings › Dashboard** on the Y1, then the address it shows on your pho
 From there you can upload music, videos, photos and audiobooks, manage the files on the card, make
 playlists and smart playlists, follow podcasts (and import or export them as OPML), control what's
 playing, change the theme, the sound and every
-other setting, download a video, a song or a playlist from its YouTube link, set the sleep timer,
+other setting, download a video, a song or a playlist from its YouTube link, bring a Spotify
+playlist over (found on YouTube Music, then downloaded or added to your account), set the sleep timer,
 manage Wi-Fi, Bluetooth, YouTube and the radio, and shut down, restart or update
 the Y1. It runs on the Y1 itself, over your Wi-Fi.
 

@@ -415,7 +415,7 @@ function enterView(id, force = false) {
   if (id === 'bluetooth') loadBluetooth();
   if (id === 'radio') loadRadio();
   if (id === 'server') loadServer();
-  if (id === 'youtube') { loadServer(); loadYtAccount(); loadDownloads(); if (!S.settings) loadSettings(); }
+  if (id === 'youtube') { loadServer(); loadYtAccount(); loadDownloads(); loadSpotify(); if (!S.settings) loadSettings(); }
   if (id === 'podcasts') loadPodcasts(POD.view !== 'home');
 }
 
@@ -1429,7 +1429,7 @@ function renderPlaylist() {
       <div class="pl-acts">
         <button class="btn btn-primary btn-sm" type="button" data-act="pl-play"${playable ? '' : ' disabled'}>${icon('play')}<span>${te('common.playOnRondo')}</span></button>
         <button class="btn btn-sm" type="button" data-act="pl-shuffle"${playable ? '' : ' disabled'}>${icon('shuffle')}<span>${te('library.shuffle')}</span></button>
-        ${yt ? (p.ytId ? `<button class="btn btn-sm" type="button" data-act="pl-update">${icon('refresh')}<span>${te('playlists.updateDownload')}</span></button>` : '')
+        ${yt ? (p.ytId && !p.ytId.startsWith('spotify') ? `<button class="btn btn-sm" type="button" data-act="pl-update">${icon('refresh')}<span>${te('playlists.updateDownload')}</span></button>` : '')
     : `<button class="btn btn-sm" type="button" data-act="pl-add">${icon('plus')}<span>${te('playlists.addSongs')}</span></button>
         <button class="btn btn-sm" type="button" data-act="pl-rename">${te('common.rename')}</button>`}
         <button class="btn btn-sm btn-red-text" type="button" data-act="pl-delete">${icon('trash')}<span>${te('common.delete')}</span></button>
@@ -3438,7 +3438,7 @@ function renderDownloads() {
   const listRows = lists.map((p) => `<div class="row dl-row">${p.cover ? `<span class="dl-cover"><img src="${photoUrl(p.cover, 96)}" alt="" loading="lazy"></span>` : `<span class="tile t-playlists">${icon('playlist')}</span>`}
       <div class="row-main"><div class="row-title">${esc(p.title)}</div><div class="row-sub">${esc(dlPlaylistSub(p))}</div>
         ${p.going && p.total ? `<div class="dl-bar"><span style="width:${Math.round((100 * p.onCard) / p.total)}%"></span></div>` : ''}</div>
-      ${p.loading ? '' : `<button class="btn btn-sm" type="button" data-dl-update="${esc(p.id)}" aria-label="${te('downloads.updateName', { name: p.title })}">${icon('refresh')}<span class="dl-lbl">${te('downloads.update')}</span></button>`}
+      ${p.loading || p.id.startsWith('spotify') ? '' : `<button class="btn btn-sm" type="button" data-dl-update="${esc(p.id)}" aria-label="${te('downloads.updateName', { name: p.title })}">${icon('refresh')}<span class="dl-lbl">${te('downloads.update')}</span></button>`}
       <button class="btn btn-sm btn-red-text" type="button" data-dl-list="${esc(p.id)}" aria-label="${te('downloads.deleteName', { name: p.title })}">${icon('trash')}</button></div>`);
   const jobRows = jobs.map((j) => {
     const what = j.kind === 'song' ? t('downloads.kind.song') : j.kind === 'episode' ? t('downloads.kind.episode') : `${j.quality}p`;
@@ -3541,6 +3541,216 @@ $('#dlBody').addEventListener('submit', async (e) => {
     renderDownloads();
     loadDownloads();
   } catch (err) { if (err.status !== 401) toast(reason(err), 'err'); }
+});
+
+// ---------- a Spotify playlist on YouTube Music ----------
+// A public playlist's link (Spotify's embed page: its first 100 songs), or a file exported from Spotify
+// read here (Exportify's .csv, other tools' .csv, or Playlist1.json / YourLibrary.json from Spotify's own
+// data download). The Rondo looks for each song on YouTube Music (title, artists and length): the unsure
+// ones come first, each with what was found and Skip; the sure ones are picked already. Then the songs
+// picked go to the card as a playlist, or become a private playlist in the YouTube Music account.
+let spTimer = 0;
+const spMsg = (e) => (e?.code && / /.test(e.code) ? e.code : reason(e));  // the Rondo's own words, else the usual
+async function loadSpotify() {
+  clearTimeout(spTimer);
+  try {
+    S.spotify = await api('GET', '/api/spotify');
+    renderSpotify();
+  } catch (e) {
+    if (e.status !== 401 && !S.spotify) $('#spBody').innerHTML = `<div class="group"><div class="row-empty">${te('spotify.couldntLoad', { reason: reason(e) })}</div></div>`;
+  }
+  if (S.route === 'youtube' && S.spotify?.running) spTimer = setTimeout(loadSpotify, 1500);
+}
+// a .csv's rows (quoted cells, "" inside them, a line break inside quotes)
+function csvRows(text, sep) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') cell += '"', i++;
+      else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === sep) row.push(cell), cell = '';
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell), rows.push(row), row = [], cell = '';
+    } else cell += c;
+  }
+  if (cell || row.length) row.push(cell), rows.push(row);
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+// a length as a file has it: milliseconds ("Duration (ms)"), m:ss, or seconds
+function spMs(v, header) {
+  v = String(v || '').trim();
+  if (/^\d+(:\d\d)+$/.test(v)) return v.split(':').reduce((a, x) => a * 60 + Number(x), 0) * 1000;
+  const n = Number(v);
+  if (!n || n < 0) return 0;
+  return /ms|milli/.test(header) || n > 30000 ? Math.round(n) : Math.round(n * 1000);
+}
+// a file's playlists: [{name, songs: [{title, artists, album, durationMs, isrc}]}]
+function spotifyFile(fileName, text) {
+  text = text.replace(/^﻿/, '');
+  const base = fileName.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim() || 'Spotify';
+  const lists = [];
+  if (/^\s*[{[]/.test(text)) {
+    const j = JSON.parse(text);
+    for (const p of j.playlists || []) {  // Playlist1.json
+      const songs = (p.items || []).map((x) => x && x.track).filter((x) => x && x.trackName)
+        .map((x) => ({ title: x.trackName, artists: x.artistName || '', album: x.albumName || '' }));
+      if (songs.length) lists.push({ name: p.name || base, songs });
+    }
+    const liked = (j.tracks || []).filter((x) => x && x.track).map((x) => ({ title: x.track, artists: x.artist || '', album: x.album || '' }));  // YourLibrary.json
+    if (liked.length) lists.push({ name: t('spotify.likedSongs'), songs: liked });
+    return lists;
+  }
+  const first = text.split(/\r?\n/, 1)[0];
+  const count = (c) => first.split(c).length;
+  const sep = count(';') > count(',') ? ';' : count('\t') > count(',') ? '\t' : ',';
+  const rows = csvRows(text, sep);
+  const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
+  const col = (...res) => head.findIndex((h) => res.some((r) => r.test(h)));
+  const ti = col(/^track ?name$/, /^title$/, /^song( ?name)?$/, /^track$/, /^name$/);
+  const ai = col(/^artist ?name/, /^artists?$/);
+  const al = col(/^album( ?name)?$/);
+  const di = col(/duration/, /^length$/, /^time$/);
+  const ii = col(/^isrc$/);
+  const pi = col(/^playlist( ?name)?$/);
+  if (ti < 0) return lists;
+  const by = new Map();
+  for (const r of rows) {
+    const title = (r[ti] || '').trim();
+    if (!title) continue;
+    const name = (pi >= 0 && (r[pi] || '').trim()) || base;
+    if (!by.has(name)) by.set(name, []);
+    by.get(name).push({ title, artists: ai >= 0 ? (r[ai] || '').trim() : '', album: al >= 0 ? (r[al] || '').trim() : '', durationMs: di >= 0 ? spMs(r[di], head[di]) : 0, isrc: ii >= 0 ? (r[ii] || '').trim() : '' });
+  }
+  for (const [name, songs] of by) lists.push({ name, songs });
+  return lists;
+}
+// a file with several playlists: which one
+function spChooseSheet(lists) {
+  return new Promise((resolve) => {
+    openSheet(`<h2>${te('spotify.choose')}</h2><p>${te('spotify.chooseText', { count: lists.length })}</p>
+      <div class="group sp-choose">${lists.map((l, i) => `<button class="row" type="button" data-r="${i}"><span class="tile t-playlists">${icon('playlist')}</span>
+        <div class="row-main"><div class="row-title">${esc(l.name)}</div><div class="row-sub">${te('spotify.songCount', { count: l.songs.length })}</div></div></button>`).join('')}</div>
+      <div class="sheet-actions"><button class="btn" type="button" data-r="">${te('common.cancel')}</button></div>`);
+    const onClick = (e) => { const b = e.target.closest('[data-r]'); if (b) finish(b.dataset.r); };
+    const finish = (v) => { sheet.removeEventListener('click', onClick); sheet.removeEventListener('close', onClose); if (sheet.open) sheet.close(); resolve(v === '' ? null : lists[Number(v)]); };
+    const onClose = () => finish('');
+    sheet.addEventListener('click', onClick);
+    sheet.addEventListener('close', onClose);
+  });
+}
+function spSongRow(s, i) {
+  const opts = s.found.map((c, k) => `<option value="${k}"${s.pick === k ? ' selected' : ''}>${esc(c.title)} · ${esc(c.subtitle)}${c.durationSec > 0 ? ` · ${fmtDur(c.durationSec)}` : ''}${c.kind === 'video' ? ` · ${te('spotify.video')}` : ''}</option>`).join('');
+  const art = s.pick >= 0 && s.found[s.pick] ? s.found[s.pick].art : null;
+  const why = s.state === 'failed' ? t('spotify.couldntLook') : t('spotify.notOnYouTube');
+  return `<div class="row dl-row sp-row" data-sp-song="${i}">${art ? `<span class="dl-cover"><img src="${esc(art)}" alt="" loading="lazy"></span>` : `<span class="tile t-music">${icon('note')}</span>`}
+    <div class="row-main"><div class="row-title">${esc(s.title)}</div><div class="row-sub">${esc(s.artists)}${s.durationMs ? ` · ${fmtTime(s.durationMs)}` : ''}</div>
+      ${s.found.length ? `<label class="select sp-select"><select class="sp-pick" aria-label="${te('spotify.pickFor', { name: s.title })}">${opts}<option value="-1"${s.pick < 0 ? ' selected' : ''}>${te('spotify.skip')}</option></select>${icon('down')}</label>` : `<div class="row-sub sp-none">${esc(why)}</div>`}</div></div>`;
+}
+function spHead() {
+  const d = S.spotify;
+  const picked = d.songs.filter((s) => s.pick >= 0);
+  const art = picked.length && picked[0].found[picked[0].pick]?.art;
+  const sub = d.running ? t('spotify.looking', { done: String(d.done), total: String(d.total) }) : t('spotify.picked', { picked: String(picked.length), count: d.total });
+  return `<div class="row dl-row">${art ? `<span class="dl-cover"><img src="${esc(art)}" alt="" loading="lazy"></span>` : `<span class="tile t-playlists">${icon('playlist')}</span>`}
+    <div class="row-main"><div class="row-title">${esc(d.name)}</div><div class="row-sub" id="spSub">${esc(sub)}</div>
+      ${d.running ? `<div class="dl-bar"><span style="width:${Math.round((100 * d.done) / Math.max(1, d.total))}%"></span></div>` : ''}</div>
+    <button class="btn btn-sm btn-quiet" type="button" data-sp="stop" aria-label="${te('spotify.startOver')}">${icon('close')}</button></div>`;
+}
+function renderSpotify() {
+  const el = $('#spBody'), d = S.spotify;
+  if (!el) return;
+  if (!d || !d.total) {
+    if ($('#spForm')) return;
+    el.innerHTML = `<div class="group"><form class="sp-form" id="spForm">
+        <input type="text" id="spLink" placeholder="${te('spotify.placeholder')}" aria-label="${te('spotify.linkLabel')}" autocomplete="off" spellcheck="false">
+        <button class="btn btn-primary" type="submit">${icon('search')}<span>${te('spotify.find')}</span></button>
+        <label class="btn sp-file">${icon('file')}<span>${te('spotify.openFile')}</span><input type="file" id="spFile" accept=".csv,.json,.txt,text/csv,application/json" hidden></label></form></div>`;
+    return;
+  }
+  const head = `<div class="group">${spHead()}${d.limited ? `<div class="row-empty sp-limited">${te('spotify.limited')}</div>` : ''}</div>`;
+  if (d.running) {  // only the progress while it looks (a long list's rows come once, at the end)
+    el.innerHTML = head;
+    return;
+  }
+  const rows = d.songs.map((s, i) => [s, i]);
+  const unsure = rows.filter(([s]) => s.state === 'unsure'), missing = rows.filter(([s]) => s.state === 'missing' || s.state === 'failed'), found = rows.filter(([s]) => s.state === 'found');
+  const group = (title, help, list, open = true) => list.length ? `<details class="sp-group"${open ? ' open' : ''}><summary class="dl-h">${icon('chevron')}${esc(title)} · ${list.length}</summary>${help ? `<p class="help">${esc(help)}</p>` : ''}
+    <div class="group">${list.map(([s, i]) => spSongRow(s, i)).join('')}</div></details>` : '';
+  el.innerHTML = head + `<div class="sp-actions">
+      <button class="btn btn-primary" type="button" data-sp="download">${icon('download')}<span>${te('spotify.download')}</span></button>
+      <button class="btn" type="button" data-sp="youtube">${icon('playlist')}<span>${te('spotify.addToYouTube')}</span></button>
+      <span class="sp-made" id="spMade"></span></div>`
+    + group(t('spotify.check'), t('spotify.checkHelp'), unsure) + group(t('spotify.missing'), '', missing) + group(t('spotify.found'), '', found, !unsure.length && !missing.length);
+}
+async function spStart(path, body) {
+  try {
+    S.spotify = await api('POST', path, body, { timeout: 60000 });
+    renderSpotify();
+    loadSpotify();
+  } catch (err) { if (err.status !== 401) toast(spMsg(err), 'err'); }
+}
+$('#spBody').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $('#spLink'), link = input.value.trim();
+  if (!link) return input.focus();
+  spStart('/api/spotify/link', { link });
+});
+$('#spBody').addEventListener('change', async (e) => {
+  if (e.target.id === 'spFile') {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    let lists;
+    try { lists = spotifyFile(file.name, await file.text()); } catch { return toast(t('spotify.couldntRead'), 'err'); }
+    const list = lists.length > 1 ? await spChooseSheet(lists) : lists[0];
+    if (!lists.length) return toast(t('spotify.noSongs'), 'err');
+    if (list) spStart('/api/spotify/file', { name: list.name, songs: list.songs.slice(0, 5000) });
+    return;
+  }
+  const sel = e.target.closest('.sp-pick');
+  if (!sel) return;
+  const row = sel.closest('[data-sp-song]'), i = Number(row.dataset.spSong), pick = Number(sel.value);
+  try {
+    await api('POST', '/api/spotify/pick', { song: i, pick });
+    const s = S.spotify.songs[i];
+    s.pick = pick;
+    const art = pick >= 0 && s.found[pick] ? s.found[pick].art : null;
+    row.firstElementChild.outerHTML = art ? `<span class="dl-cover"><img src="${esc(art)}" alt="" loading="lazy"></span>` : `<span class="tile t-music">${icon('note')}</span>`;
+    const picked = S.spotify.songs.filter((x) => x.pick >= 0).length;
+    $('#spSub').textContent = t('spotify.picked', { picked: String(picked), count: S.spotify.total });
+  } catch (err) { if (err.status !== 401) toast(spMsg(err), 'err'); }
+});
+$('#spBody').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sp]');
+  if (!b) return;
+  const what = b.dataset.sp;
+  try {
+    if (what === 'stop') {
+      S.spotify = await api('DELETE', '/api/spotify');
+      renderSpotify();
+    } else if (what === 'download') {
+      S.downloads = await api('POST', '/api/spotify/download', {});
+      toast(t('spotify.downloading', { name: S.spotify.name }));
+      renderDownloads();
+      loadDownloads();
+    } else if (what === 'youtube') {
+      b.disabled = true;
+      $('#spMade').textContent = t('spotify.adding');
+      try {
+        const r = await api('POST', '/api/spotify/youtube', {}, { timeout: 130000 });
+        $('#spMade').innerHTML = `<a href="https://music.youtube.com/playlist?list=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">${te('spotify.openIt')}</a>`;
+        toast(t('spotify.added', { name: S.spotify.name }));
+      } catch (err) {
+        $('#spMade').textContent = '';
+        throw err;
+      } finally { b.disabled = false; }
+    }
+  } catch (err) { if (err.status !== 401) toast(spMsg(err), 'err'); }
 });
 
 // ---------- the Rondo server, and where YouTube comes from ----------

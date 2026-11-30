@@ -298,6 +298,13 @@ how the firmware is put together is in [Building Rondo](../building.md#the-firmw
     CHANGED when the headphones' buttons move it). Unknown until tried: whether a CHANGED answer
     after the INTERIM reaches 0x206, and whether headphones take the commands given mtkbt's own SDP
     record. `CONNECT_CNF` (0x1f9) reports the headphones' AVRCP features (`tg_feature`, `ct_feature`).
+  - **Synced volume uses this** (rondo-core's bluetooth.cpp, Nov 29): on `CONNECT_CNF`/`CONNECT_IND` it asks
+    GetCapabilities (PDU 0x10, cap 0x03) and, when EVENT_VOLUME_CHANGED is there, registers for it;
+    the wheel's step goes out as SetAbsoluteVolume (step × 127 / 13), each INTERIM/CHANGED answer
+    comes back as the Y1's step, and A2DP's own volume stays at its loudest. The answer's ctype is
+    read at +0x24 (assumed, not yet seen on the Y1); the registration is sent again every 3 s until a
+    CHANGED is seen, and a command unanswered after 3 s is dropped. Not yet tried with headphones that
+    have absolute volume: without them nothing changes (checked).
   - mtkbt is also a volume *target*: 0x21f is a registration from the other side (its event at
     +0x22), 0x223 a SetAbsoluteVolume from it (volume at +0x22), for a car kit setting the player's
     volume. Headphones don't use these.

@@ -223,11 +223,12 @@ class MusicDownloadsScreen : public MusicListScreen {
   // a downloaded playlist's menu: update it, or delete it (its songs too, or not)
   static void openPlaylistDownloadMenu(const PlaylistDownload& p) {
     std::string id = p.id, title = p.title;
-    g_app->push(makeChoice(p.title,
-                           {{tr("music.updateIt"), "update"},
-                            {tr("music.deleteKeepSongs"), "keep"},
-                            {tr("music.deleteWithSongs"), "songs"},
-                            {tr("music.leaveIt"), "leave"}},
+    std::vector<std::pair<std::string, std::string>> choices;
+    if (!importedPlaylist(id)) choices.push_back({tr("music.updateIt"), "update"});  // a Spotify one: imported again instead
+    choices.push_back({tr("music.deleteKeepSongs"), "keep"});
+    choices.push_back({tr("music.deleteWithSongs"), "songs"});
+    choices.push_back({tr("music.leaveIt"), "leave"});
+    g_app->push(makeChoice(p.title, choices,
                            [] { return std::string("leave"); },
                            [id, title](const std::string& v) {
                              if (v == "update") downloadPlaylist(id, title);

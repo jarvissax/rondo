@@ -528,6 +528,10 @@ Under **Every output**:
   headphones and the speaker; the loudest steps add some hiss.
 - **Volume limit:** the loudest step the wheel goes to, on every output (No limit as it ships).
 
+**Bluetooth headphones with synced volume** (AVRCP 1.4 absolute volume, which most recent
+headphones have) keep one volume: the wheel sets the headphones' own volume, and their buttons move
+the Y1's volume bar. Headphones without it work as before, the Y1's volume on top of theirs.
+
 ## Apple's emoji, from your own Mac
 
 Rondo draws emoji with Google's Noto Color Emoji. With a Mac you can give your Y1 Apple's instead,

@@ -827,4 +827,23 @@ bool lyrics(const std::string& videoId, Lyrics& out) {
   return true;
 }
 
+
+std::string createPlaylist(const std::string& title, const std::vector<std::string>& ids) {
+  auto quoted = [&ids](size_t from, size_t to, bool actions) {
+    std::string s;
+    for (size_t i = from; i < to && i < ids.size(); i++)
+      s += (s.empty() ? "" : ",") + (actions ? "{\"action\":\"ACTION_ADD_VIDEO\",\"addedVideoId\":" + quote(ids[i]) + ",\"dedupeOption\":\"DEDUPE_OPTION_SKIP\"}" : quote(ids[i]));
+    return s;
+  };
+  Doc d;
+  if (call("playlist/create", "\"title\":" + quote(title) + ",\"description\":\"\",\"privacyStatus\":\"PRIVATE\",\"videoIds\":[" + quoted(0, 100, false) + "]", d) != 200)
+    return "";
+  std::string id = str(key(root(d), "playlistId"));
+  for (size_t at = 100; !id.empty() && at < ids.size(); at += 100) {
+    Doc more;
+    if (call("browse/edit_playlist", "\"playlistId\":" + quote(id) + ",\"actions\":[" + quoted(at, at + 100, true) + "]", more) != 200) break;
+  }
+  return id;
+}
+
 }  // namespace rondo::direct::music

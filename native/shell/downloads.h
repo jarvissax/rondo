@@ -125,6 +125,11 @@ struct PlaylistDownload {
   int total = 0, onCard = 0, going = 0, paused = 0;  // its songs; on the card; waiting, running or paused; paused
 };
 bool downloadPlaylist(const std::string& id, const std::string& title);  // false: being asked for already
+// A playlist from elsewhere (a Spotify import, spotify_import.h): these songs, in this order, under key
+// ("spotify:<id>", "spotify-file:<name>"), downloaded as a YouTube Music playlist is; again with the same
+// key brings it up to date. downloadPlaylist() can't update one (it isn't on YouTube): importedPlaylist()
+void downloadSongList(const std::string& key, const std::string& title, const std::vector<Item>& songs);
+bool importedPlaylist(const std::string& id);
 std::vector<PlaylistDownload> playlistDownloads();  // the newest first
 bool playlistDownload(const std::string& id, PlaylistDownload& out);
 std::string playlistDownloadOf(const std::string& libraryName);  // the YouTube id of a Library playlist ("" none)

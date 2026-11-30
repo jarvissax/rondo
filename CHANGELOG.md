@@ -17,6 +17,17 @@ releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
   them with that account), songs play and download as Premium's Opus (about 256 kbps), and
   Premium's AAC (256 kbps) when there's no Opus. Without Premium nothing changes: Rondo stops asking
   for it after three songs.
+- **Spotify playlists on YouTube Music** (the dashboard's YouTube page, From Spotify): paste a public
+  playlist's link (its first 100 songs), or open a file exported from Spotify for all of them
+  (Exportify's `.csv`, or `Playlist1.json` / `YourLibrary.json` from Spotify's own data download).
+  Rondo finds each song on YouTube Music by its title, artists and length, and an official video when
+  the song isn't there; karaoke, covers, live and instrumental copies don't count. The songs it isn't
+  sure of come first, each with what it found and Skip. Then download them to the card as a playlist,
+  or make them a private playlist in your YouTube Music account (needs Rondo server 3.9.0 signed in
+  with cookies, or direct mode signed in).
+- **Synced Bluetooth volume:** headphones that take their volume from the player (AVRCP 1.4 absolute
+  volume) follow the Y1's wheel, and their own buttons move the Y1's volume: one volume, not two.
+  Headphones without it work as before.
 - **Opus files' tags:** the dashboard's Fill in saves details, covers and lyrics into `.opus` files
   too, and Now Playing shows the lyrics an `.opus` or `.ogg` file carries.
 

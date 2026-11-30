@@ -244,6 +244,31 @@ there, after a restart too. The Y1 has the same lists in YouTube › Home › Do
 Music › Home › Downloads. In Library › Playlists, a downloaded playlist is marked YouTube Music: it
 plays and shuffles, **Update download** brings it up to date, and it isn't edited there.
 
+**From Spotify:** a Spotify playlist, found on YouTube Music. Paste a public playlist's link and press
+**Find songs** for its first 100 songs (Spotify's page gives no more without an account), or **Open
+a file** exported from Spotify for all of them, up to 5000:
+
+- a `.csv` from [Exportify](https://exportify.app) (one per playlist), or from another tool that
+  exports playlists with a track name and artist column (a playlist column splits it);
+- `Playlist1.json` or `YourLibrary.json` (Liked Songs) from Spotify's own data download (Spotify's
+  Account › Privacy settings › Download your data); a file with several playlists asks which one.
+
+Your Rondo looks for each song on YouTube Music by its title, artists and length (what Spotify adds,
+such as "- 2009 Remaster", aside), and for an official video when the song isn't there; karaoke,
+cover, live, remix and instrumental copies count against a result unless the Spotify song is one too.
+**Check these** comes first: the songs it isn't sure of, each with up to four results to pick from,
+or **Skip**; then the ones it found nothing for; then the ones it's sure of (picked, and changeable
+too). Then:
+
+- **Download to the card** saves the songs picked, as YouTube Music songs are saved, and a playlist of
+  them in Library › Playlists in Spotify's order. Importing the same playlist again brings it up to
+  date (it can't be updated from YouTube, as it isn't there).
+- **Add to YouTube Music** makes them a private playlist in the YouTube Music account: through your
+  server, the server's account signed in with cookies.txt (Rondo server 3.9.0 or newer); directly
+  to YouTube, the cookies.txt signed in here. The code sign-in can't make playlists.
+
+One import at a time; the cross starts over, and a restart forgets it.
+
 ## For developers
 
 The dashboard's API is documented in [docs/dev/dashboard-api.md](dev/dashboard-api.md). To work

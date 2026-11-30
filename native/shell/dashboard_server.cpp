@@ -32,6 +32,7 @@
 #include "../core/version.h"
 #include "downloads.h"
 #include "fill_in.h"
+#include "spotify_import.h"
 #include "subtitles.h"
 #include "../core/clock.h"
 #include "../core/cover.h"
@@ -192,8 +193,11 @@ const char* reason(int s) {
     case 409: return "Conflict";
     case 411: return "Length Required";
     case 415: return "Unsupported Media Type";
+    case 422: return "Unprocessable Entity";
     case 429: return "Too Many Requests";
     case 500: return "Internal Server Error";
+    case 502: return "Bad Gateway";
+    case 504: return "Gateway Timeout";
     case 507: return "Insufficient Storage";
     default: return "";
   }
@@ -1777,6 +1781,24 @@ std::string playlistJson(const Playlist& p) {
   return obj(o);
 }
 
+// A Spotify import (spotify_import.h): the playlist, how far the looking is, each song with what was
+// found for it (its picture through /api/thumb) and the one picked (-1 skipped)
+std::string spotifyJson() {
+  const SpotifyImport& im = spotifyImport();
+  static const char* kStates[] = {"waiting", "found", "unsure", "missing", "failed"};
+  std::vector<std::string> songs;
+  for (const ImportSong& x : im.songs) {
+    std::vector<std::string> found;
+    for (const Item& c : x.found)
+      found.push_back(obj({{"id", str(c.id)}, {"kind", str(c.kind)}, {"title", str(c.title)}, {"subtitle", str(c.subtitle)}, {"durationSec", num(int64_t(c.durationSec))},
+                           {"art", c.thumb.empty() ? kNull : str("/api/thumb?path=" + encode(c.thumb))}}));
+    songs.push_back(obj({{"title", str(x.title)}, {"artists", str(x.artists)}, {"album", str(x.album)}, {"durationMs", num(int64_t(x.durationMs))},
+                         {"state", str(kStates[x.state])}, {"pick", num(int64_t(x.pick))}, {"found", arr(found)}}));
+  }
+  return obj({{"key", str(im.key)}, {"name", str(im.name)}, {"cover", im.cover.empty() ? kNull : str(im.cover)}, {"limited", boolean(im.limited)},
+              {"running", boolean(im.running)}, {"done", num(int64_t(im.done))}, {"total", num(int64_t(im.songs.size()))}, {"songs", arr(songs)}});
+}
+
 // Smart playlists (core/smart.h): each with its rules and what they pick now
 std::string smartJson(const SmartPlaylist& p, size_t paths = 0) {
   std::vector<const Track*> songs = SmartPlaylists::songs(p, g_library);
@@ -2207,7 +2229,7 @@ Response Server::api(Request& r, const std::string& path) {
   }
   last_ = monoNs();
   // every body read now (except uploads): an unread body would be taken for the next request
-  std::string text = (m == "POST" || m == "PUT") && path != "/library/upload" && path != "/update" && path != "/rss/opml" ? smallBody(r) : "";
+  std::string text = (m == "POST" || m == "PUT") && path != "/library/upload" && path != "/update" && path != "/rss/opml" && path != "/spotify/file" ? smallBody(r) : "";
   auto b = std::make_shared<Body>(text);
   auto ui = [&](std::function<std::string()> make) {
     return onUi([make] { return json(make()); });
@@ -2650,6 +2672,78 @@ Response Server::api(Request& r, const std::string& path) {
     return okBody();
   }
   if (path == "/settings" && m == "GET") return ui([] { return settingsJson(); });
+  // A Spotify playlist on YouTube Music (spotify_import.h): GET how it goes; POST /spotify/link {link} or
+  // /spotify/file {name, songs: [{title, artists, album, durationMs, isrc}]} (a file the page read)
+  // starts one; /spotify/pick {song, pick}; /spotify/download; /spotify/youtube (a playlist in the
+  // account: {id}); DELETE ends it
+  if (path == "/spotify" && m == "GET") return ui([] { return spotifyJson(); });
+  if (path == "/spotify" && m == "DELETE") return ui([] { return stopImport(), spotifyJson(); });
+  if (path == "/spotify/link" && m == "POST") {
+    std::string link, why;
+    if (!b->text("link", link)) return error(400, "link");
+    SpotifyImport list;
+    if (!readSpotifyLink(link, list, why)) return error(422, why);
+    return onUi([list] { return startImportMatching(list), json(spotifyJson()); });
+  }
+  if (path == "/spotify/file" && m == "POST") {
+    int64_t length = r.length();
+    if (length <= 0 || length > (4 << 20)) return error(400, "size");
+    std::string text;
+    streamBody(r, length, [&](const char* p, size_t n) {
+      text.append(p, n);
+      return true;
+    });
+    Body f(text);
+    SpotifyImport list;
+    f.text("name", list.name);
+    if (list.name.empty()) list.name = "Spotify";
+    size_t i, n;
+    yyjson_val* v;
+    yyjson_arr_foreach(f.get("songs"), i, n, v) {
+      if (list.songs.size() >= 5000) break;  // a YouTube playlist's most
+      auto s = [v](const char* k) {
+        yyjson_val* x = yyjson_obj_get(v, k);
+        return yyjson_is_str(x) ? std::string(yyjson_get_str(x), yyjson_get_len(x)) : std::string();
+      };
+      ImportSong song;
+      song.title = s("title"), song.artists = s("artists"), song.album = s("album"), song.isrc = s("isrc");
+      yyjson_val* ms = yyjson_obj_get(v, "durationMs");
+      song.durationMs = yyjson_is_num(ms) ? int(yyjson_get_num(ms)) : 0;
+      if (!song.title.empty()) list.songs.push_back(std::move(song));
+    }
+    if (list.songs.empty()) return error(422, tr("spotify.empty"));
+    list.key = importFileKey(list.name);
+    return onUi([list] { return startImportMatching(list), json(spotifyJson()); });
+  }
+  if (path == "/spotify/pick" && m == "POST") {
+    int64_t song = -1, pick = -2;
+    if (!b->integer("song", song) || !b->integer("pick", pick)) return error(400, "song, pick");
+    return onUi([song, pick] { return setImportPick(int(song), int(pick)) ? okBody() : error(400, "song, pick"); });
+  }
+  if (path == "/spotify/download" && m == "POST")
+    return onUi([] {
+      std::string why;
+      if (!downloadImport(why)) return error(400, why);
+      return json(downloadsJson());
+    });
+  if (path == "/spotify/youtube" && m == "POST") {
+    auto made = std::make_shared<std::string>();  // (shared: a busy UI thread may run it after this gave up)
+    onUi([made] { return *made = importPlaylistBody(), okBody(); });
+    std::string body = *made;
+    if (body.empty()) return error(400, tr("spotify.nonePicked"));
+    std::string reply;
+    int status = coreCall(true, "/music/playlists", body, reply, 120000);
+    std::string id;
+    if (status == 200)
+      if (yyjson_doc* d = yyjson_read(reply.data(), reply.size(), 0)) {
+        yyjson_val* v = yyjson_obj_get(yyjson_doc_get_root(d), "id");
+        if (yyjson_is_str(v)) id = yyjson_get_str(v);
+        yyjson_doc_free(d);
+      }
+    if (status == 200 && !id.empty()) return json(obj({{"id", str(id)}}));
+    return error(status == 0 ? 504 : 502, status == 0 ? tr("spotify.noConnection") : status == 404 ? tr("spotify.needsNewerServer")
+                                         : status == 503 ? tr("spotify.needsCookies") : tr("spotify.couldntAdd", {{"status", status}}));
+  }
   // YouTube › Download: the queue and the videos on the card; a link or id to download at a height
   if (path == "/downloads" && m == "GET") return ui([] { return downloadsJson(); });
   if (path == "/downloads" && m == "POST") {
