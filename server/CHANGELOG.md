@@ -6,6 +6,9 @@ version, and its changes are in Rondo's [CHANGELOG.md](../CHANGELOG.md).
 
 ## Not released yet
 
+- **A new playlist in the YouTube Music account:** `POST /music/playlists {title, ids}` makes a private
+  playlist of those songs (up to 5000) and answers its `id`, for Rondo 4.4's Spotify import. Needs
+  cookies.txt (503 `no_cookies` without it; the code sign-in can't make one).
 - **YouTube Music Premium's streams:** `/resolve` and `/s/` give Premium's Opus (774) and AAC (141),
   about 256 kb/s, when yt-dlp finds them (a Premium account's cookies, `YTDLP_USE_COOKIES=1`), for
   Rondo 4.4, which plays and downloads them first. New formats only: an older Rondo never asks.

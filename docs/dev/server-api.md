@@ -253,6 +253,15 @@ itself (`native/direct/podcasts.cpp`). An episode is `{"kind": "episode", "id", 
   (YouTube shows a change some seconds late). 503 without cookies.txt.
 - `GET /music/home?podcasts=1`: Home's shelves with shows and episodes as such (without it, as before).
 
+## A new YouTube Music playlist for the Rondo (device token)
+
+- `POST /music/playlists` `{"title", "ids": ["<video id>", …]}` → `{"id"}`: a private playlist of those songs
+  in the account (up to 5000; made with the first 100, the rest added 100 at a time), for the
+  dashboard's Spotify import. 400 `body` for a missing title, no ids, or one that isn't a video id; 503
+  `no_cookies` without cookies.txt (the code sign-in can't make playlists); 502 `browse` when YouTube
+  refuses. Not retried, so one call makes one playlist. A server before 3.9.0 answers 404. Direct
+  mode answers the same (native/direct/routes.cpp).
+
 ## RSS podcasts for the Rondo (device token)
 
 Server 3.7.0, not released yet (`server/src/rss.ts`, `rssFeed.ts`, `feedFetch.ts`,

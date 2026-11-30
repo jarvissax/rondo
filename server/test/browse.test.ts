@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import {
+  Browse,
   cookiesToHeader,
   feedChunk,
   feedVideo,
@@ -429,6 +430,16 @@ describe("browse routes", () => {
     }
   });
 
+  it("makes a playlist only from a title and video ids, and only with cookies.txt", async () => {
+    const post = (payload: unknown) =>
+      app.inject({ method: "POST", url: "/music/playlists", headers: auth, payload: payload as object, remoteAddress: `10.1.0.${++client % 250}` });
+    for (const bad of [{}, { title: "x" }, { title: "", ids: ["dQw4w9WgXcQ"] }, { title: "x", ids: ["nope"] }, { title: "x", ids: [] }])
+      expect((await post(bad)).statusCode).toBe(400);
+    const res = await post({ title: "From Spotify", ids: ["dQw4w9WgXcQ"] });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: "no_cookies" });
+  });
+
   it("keeps the browse routes behind the token", async () => {
     expect((await get("/music/home", {})).statusCode).toBe(401);
   });
@@ -532,5 +543,28 @@ describe("chainFrom", () => {
     expect(second.items.map((i) => i?.id)).toEqual(["ddddddddddd"]);
     expect((await second.more!()).items.map((i) => i?.id)).toEqual(["eeeeeeeeeee"]);
     expect(chainFrom(yt, [], 0)).toBeUndefined();
+  });
+});
+
+describe("playlistCreate", () => {
+  it("makes a private playlist with the first 100 songs and adds the rest 100 at a time", async () => {
+    const config = loadConfig({ API_TOKEN: "t".repeat(64), COOKIES_FILE: "/nonexistent" });
+    const b = new Browse(config);
+    const calls: [string, Record<string, unknown>][] = [];
+    (b as unknown as { raw: (e: string, a: Record<string, unknown>) => Promise<unknown> }).raw = async (e, a) => {
+      calls.push([e, a]);
+      return e === "/playlist/create" ? { playlistId: "PLnew" } : {};
+    };
+    const ids = Array.from({ length: 230 }, (_, i) => `id${String(i).padStart(9, "0")}`);
+    expect(await b.playlistCreate("Road trip", ids)).toBe("PLnew");
+    expect(calls.map(([e]) => e)).toEqual(["/playlist/create", "/browse/edit_playlist", "/browse/edit_playlist"]);
+    expect(calls[0]![1]).toMatchObject({ title: "Road trip", privacyStatus: "PRIVATE", videoIds: ids.slice(0, 100) });
+    expect((calls[2]![1].actions as { addedVideoId: string }[]).map((a) => a.addedVideoId)).toEqual(ids.slice(200));
+    expect(calls[1]![1].playlistId).toBe("PLnew");
+  });
+  it("fails when YouTube gives no id", async () => {
+    const b = new Browse(loadConfig({ API_TOKEN: "t".repeat(64), COOKIES_FILE: "/nonexistent" }));
+    (b as unknown as { raw: () => Promise<unknown> }).raw = async () => ({});
+    await expect(b.playlistCreate("x", ["dQw4w9WgXcQ"])).rejects.toThrow();
   });
 });

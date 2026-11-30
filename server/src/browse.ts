@@ -867,6 +867,20 @@ export class Browse {
     this.changed((k) => k.startsWith("music/podcast") || k.startsWith(`music/episode/${id}|`));
   }
 
+  // A new private playlist of these songs in the account (the dashboard's Spotify import): its id. Made
+  // with the first 100, the rest added 100 at a time (YouTube takes up to 5000).
+  async playlistCreate(title: string, ids: string[]): Promise<string> {
+    const data = await this.raw("/playlist/create", { title, description: "", privacyStatus: "PRIVATE", videoIds: ids.slice(0, 100) });
+    const id = typeof data?.playlistId === "string" ? data.playlistId : "";
+    if (!id) throw new Error("no playlist id");
+    for (let at = 100; at < ids.length; at += 100) {
+      const actions = ids.slice(at, at + 100).map((v) => ({ action: "ACTION_ADD_VIDEO", addedVideoId: v, dedupeOption: "DEDUPE_OPTION_SKIP" }));
+      await this.raw("/browse/edit_playlist", { playlistId: id, actions });
+    }
+    this.changed((k) => k.startsWith("music/library"));
+    return id;
+  }
+
   // YouTube shows an account's change some seconds late: what was cached goes now, and what was cached
   // meanwhile (the state before the change) goes again a little later
   private changed(match: (key: string) => boolean): void {
@@ -1230,6 +1244,22 @@ export function registerBrowseRoutes(
       if (!(await podcastAccount(reply))) return reply;
       return run(reply, async () => (await (key === "later" ? browse.episodeLater(id, on) : browse.episodePlayed(id, on)), { [key]: on }));
     });
+
+  // a new private playlist of these songs in the account (the dashboard's Spotify import): {"id"}. Needs
+  // cookies.txt (the code sign-in's TV app can't make one); not retried, so one call makes one playlist.
+  app.post("/music/playlists", async (req, reply) => {
+    const b = req.body as { title?: unknown; ids?: unknown } | undefined;
+    const title = typeof b?.title === "string" ? b.title.trim().slice(0, 150) : "";
+    const ids: unknown[] = Array.isArray(b?.ids) ? b.ids : [];
+    if (!title || !ids.length || ids.length > 5000 || !ids.every(isVideoId)) return reply.code(400).send({ error: "body" });
+    if (!(await podcastAccount(reply))) return reply;
+    try {
+      return { id: await browse.playlistCreate(title, ids as string[]) };
+    } catch (err) {
+      app.log.warn({ err: String((err as Error)?.message ?? err).slice(0, 300) }, "playlist create failed");
+      return reply.code(502).send({ error: "browse" });
+    }
+  });
 
   app.get("/music/library", async (_req, reply) => account(reply, "music/library", () => browse.musicLibrary()));
 
