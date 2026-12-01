@@ -5,6 +5,44 @@ Rondo's releases, newest first. Each one is on the
 Innioasis Updater CE and the update for a Y1 that already runs Rondo. Since 3.0.2 the server has
 releases of its own, in [server/CHANGELOG.md](server/CHANGELOG.md).
 
+## 4.4.1 (December 1, 2026)
+
+Whole Spotify playlists and your Spotify account, and podcasts that play again at once after a pause.
+An update for the 4.0 firmware: Settings › System › Software update, the dashboard or the
+[update page](https://jarvissax.github.io/rondo/). It works with Rondo server 3.1.0 or newer; through
+a server, whole playlists and the Spotify account need Rondo server 3.11.0.
+
+### New
+
+- **Whole Spotify playlists:** the dashboard's Spotify page reads every song of a playlist from its
+  link, up to 5000 (a YouTube Music playlist's most), Spotify's own playlists too, instead of the
+  first 100. Rondo reads Spotify the way its web player does, through your Rondo server or by itself
+  in direct mode, so it works without a server too. With an older server it still gets the first 100,
+  and says so.
+- **Your Spotify account** (optional): sign in for your Liked Songs, your private playlists and
+  **Your playlists**, every playlist in your library to pick from. In direct mode, upload a cookies.txt
+  from open.spotify.com on the dashboard (it stays on your Rondo); through a server, sign in on its
+  admin page. Rondo only reads; it never changes anything in the account. Spotify's terms don't allow
+  apps like this one, so use it at your own risk.
+
+### Changed
+
+- **No more files from Spotify:** opening an Exportify `.csv` or Spotify's data download is gone; a
+  playlist's link and the account cover all of it.
+- **Songs are looked for as a playlist's pages come in,** under the playlist's own cover.
+
+### Fixed
+
+- **Play after a pause in a podcast or an audiobook took seconds**
+  ([#11](https://github.com/jarvissax/rondo/issues/11)). Play after a pause goes back a little, and an
+  MP3 opened at a place far into it (that, a saved place, a seek) was read from its start up to there:
+  1.6 s at 40 minutes into an hour, more from the card. It now jumps there at once (0.2 s from Play to
+  sound), streamed episodes too; a variable-bitrate MP3 lands within its own table of contents'
+  precision.
+- **The dashboard's Spotify page showed no progress** while it looked for songs: it only refreshed on
+  the YouTube page.
+- **A dashboard page opened from a link before pairing** stayed empty after pairing.
+
 ## 4.4.0 (November 30, 2026)
 
 Spotify playlists on YouTube Music, Opus downloads and an artist's albums. An update for the 4.0 firmware:
