@@ -74,6 +74,9 @@ constexpr int kBuffers = 3;
 // follow at once however far ahead the ring is)
 constexpr uint32_t kRingFrames = 1u << 19;
 constexpr uint32_t kFmRingFrames = 1u << 14;  // the radio's: 0.37 s
+// a place this far into a track opens with FFmpeg's fast seek (decodeTrack): before it, the exact one
+// reads little (about 70 ms at 2 minutes)
+constexpr int64_t kFastSeekFromMs = 3 * 60000;
 
 int64_t monoNs() {
   timespec t;
@@ -1080,6 +1083,16 @@ bool Engine::decodeTrack(int pos, int64_t seekMs, uint32_t gen) {
       fmt->pb = source->avio();
       fmt->flags |= AVFMT_FLAG_CUSTOM_IO;
     }
+    // Opened at a place past the first minutes (an episode's or a book's, a resume after a pause, a
+    // seek): FFmpeg's exact seek in an MP3 reads the file from its start up to there, as an MP3 has no
+    // index (1.4-1.6 s at 40 minutes into an hour on the Y1, more from the card or a feed's host; a
+    // podcast's Play after a pause, issue #11). Its fast seek instead: a constant-rate MP3's place
+    // worked out (exact, at once), a VBR one's own table of contents (about 0.4 s, within a 256th of
+    // the file). Only the MP3 and FLAC readers look at the flag (FLAC's seek table is exact).
+    if (seekMs >= kFastSeekFromMs) {
+      if (!fmt) fmt = avformat_alloc_context();
+      fmt->flags |= AVFMT_FLAG_FAST_SEEK;
+    }
     int opened = avformat_open_input(&fmt, streamed ? "" : path.c_str(), nullptr, &opts);
     av_dict_free(&opts);
     if (opened == 0)
@@ -1143,7 +1156,9 @@ bool Engine::decodeTrack(int pos, int64_t seekMs, uint32_t gen) {
     if (videoOn_ && videoPasses_++ > 0) video_.loop(restartMs_ * 1000 + int64_t(writeAt_) * 1000000 / kRate);
   }
   pthread_mutex_unlock(&mu_);
+  int64_t seekNs = 0;  // how long a place took to reach, in the log when it was slow
   if (ok && seekMs > 0) {
+    seekNs = monoNs();
     av_seek_frame(fmt, -1, seekMs * 1000, AVSEEK_FLAG_BACKWARD);
     avcodec_flush_buffers(dec);
   }
@@ -1162,6 +1177,11 @@ bool Engine::decodeTrack(int pos, int64_t seekMs, uint32_t gen) {
     if (seekMs > 0 && f && f->pts != AV_NOPTS_VALUE) {
       int64_t ms = av_rescale_q(f->pts, st->time_base, {1, 1000});
       if (ms + f->nb_samples * 1000LL / std::max(1, f->sample_rate) < seekMs) return true;
+    }
+    if (seekNs) {
+      int64_t took = (monoNs() - seekNs) / 1000000;
+      if (took >= 300) fprintf(stderr, "rondo-player: %lld ms to reach %lld:%02lld\n", (long long)took, (long long)(seekMs / 60000), (long long)(seekMs / 1000 % 60));
+      seekNs = 0;
     }
     int max = swr_get_out_samples(swr, f ? f->nb_samples : 0);
     if (max > int(out.size() / 2)) out.resize(size_t(max) * 2);
