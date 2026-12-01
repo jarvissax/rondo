@@ -122,7 +122,14 @@ export function paired(newSession: string) {
     setPairing((n) => n + 1);
     setScreen('app');
     startPolling();
-  } else void boot();
+  } else {
+    // the page under the pairing screen asked before it was paired (refused): drawn again once booted
+    void boot().then(() => {
+      if (!booted) return;
+      for (const f of forgetters) f();
+      setPairing((n) => n + 1);
+    });
+  }
 }
 
 // ---- polling ----
