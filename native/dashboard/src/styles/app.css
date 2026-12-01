@@ -1218,9 +1218,8 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .dl-row .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dl-bar.is-still > span { background: var(--text-2); opacity: .5; }  /* paused or waiting: what it has */
 /* From Spotify: a link and Find songs, or a file; then the songs to check, the actions */
-.sp-form { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 14px; }
+.sp-form { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 14px; }
 .sp-form input { width: 100%; min-width: 0; }
-.sp-file { cursor: pointer; }
 .sp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 14px 0; }
 .sp-made { color: var(--text-2); font-size: 14px; }
 .sp-group > summary::-webkit-details-marker { display: none; }
@@ -1231,9 +1230,11 @@ input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 .sp-select select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .sp-none { margin-top: 4px; }
 .sp-limited { text-align: left; }
-.sp-choose { max-height: 50vh; overflow: auto; }
-.sp-choose .row { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
-@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr 1fr; } .sp-form input { grid-column: 1 / -1; } }
+.sp-lib .row { width: 100%; text-align: left; background: none; border: 0; font: inherit; color: inherit; cursor: pointer; }
+.sp-lib .row:disabled { cursor: default; }
+.sp-lib .row.is-busy { opacity: .6; }
+.t-liked { --t1: #9b8cff; --t2: #4b2fd8; }
+@media (max-width: 560px) { .sp-form { grid-template-columns: 1fr; } }
 .dl-h { font-size: 13px; font-weight: 600; color: var(--text-2); margin: 20px 4px 8px; }
 #dlRows > .group:first-child { margin-top: 14px; }
 .dl-row .btn + .btn { margin-left: -4px; }

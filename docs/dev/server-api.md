@@ -107,6 +107,8 @@ Paths under `/admin/api`. Everything except `state`, `setup`, `login` needs the 
                 "me": {"jid", "name", "number"} | null, "code": {"code": "K7Q2MX4R", "expiresAt": …} | null,
                 "error": "", "syncing": bool, "chats": 87} | null,
    "podcastIndex": {"set": true, "key": "UXKC…" | null, "setAt": 1793440000000 | null},
+   "spotify": {"present": true, "signedIn": true | false | null, "expired": false,
+               "account": {"name": "Alex", "id": "alex"} | null, "checkedAt": 1793449000000 | null},
    "updates": {"server": {"version": "1.0.1", "url": "https://github.com/…", "publishedAt": …} | null,
                "ytdlp": {"version": "2026.11.01.233542", "url": "…", "publishedAt": …} | null, "checkedAt": … | null}}
   ```
@@ -160,6 +162,17 @@ Paths under `/admin/api`. Everything except `state`, `setup`, `login` needs the 
 - `POST /admin/api/podcasts/check` → `{"ok": true, "ms": 412}`, or `{"ok": false, "error": "no_key" |
   "key" | "upstream", "status"?: 401}`: one search on Podcast Index with the saved key (`key`: Podcast
   Index refused it; `upstream`: it failed or didn't answer).
+- `GET /admin/api/spotify` (server 3.11.0) → the `status.spotify` above: whether `spotify-cookies.txt`
+  is there and who it signed in as at the last check (`signedIn` null: not checked yet; the server
+  checks after an upload, when the Rondo asks, and on the first status after it starts).
+- `POST /admin/api/spotify` with a cookies.txt **text as the body** (`Content-Type: text/plain`, at most
+  1 MB) exported from a browser signed in to open.spotify.com → `{"ok": true, "signedIn": bool | null,
+  "expired": bool, "account": {"name", "id"} | null}` (`signedIn` null when Spotify couldn't be asked);
+  `400 {"error": "format"}` when no line is a spotify.com `sp_dc` cookie. Saved 0600 to
+  `SPOTIFY_COOKIES_FILE` (default `/data/secrets/spotify-cookies.txt`); never logged or shown.
+- `DELETE /admin/api/spotify` → `{"ok": true}` (the Rondo imports public playlists only again).
+- `POST /admin/api/spotify/check` → `{"signedIn": bool, "expired": bool, "account": {…} | null}`, or
+  `502 {"error": "spotify"}` when Spotify couldn't be asked.
 
 ## Device pairing (called by the Rondo, not the admin page)
 
@@ -261,6 +274,37 @@ itself (`native/direct/podcasts.cpp`). An episode is `{"kind": "episode", "id", 
   `no_cookies` without cookies.txt (the code sign-in can't make playlists); 502 `browse` when YouTube
   refuses. Not retried, so one call makes one playlist. A server before 3.9.0 answers 404. Direct
   mode answers the same (native/direct/routes.cpp).
+
+## Spotify playlists for the Rondo (device token)
+
+Server 3.11.0 (`server/src/spotify.ts`), new routes only, for the dashboard's Spotify import. Direct
+mode answers the same (native/direct). The server reads Spotify the way its own web player at
+open.spotify.com does, with no developer app or API key: the web player's page names its script, which
+holds the secret for the one-time code its token endpoint wants (`/api/token`) and the hashes of its
+queries (`api-partner.spotify.com/pathfinder/v2/query`); both are read again when Spotify ships a new
+player or refuses a query. These are Spotify's private interfaces and can change without notice: a
+failure is `502 {"error": "spotify"}` with a warning in the admin page's Activity, and the Rondo falls
+back to Spotify's embed page (a playlist's first 100 songs). With `spotify-cookies.txt` (the admin
+page's Spotify section) the account's token asks, so its private playlists and Liked Songs open too;
+nothing in the account is ever changed.
+
+- `GET /spotify/playlist/<id>?offset=0&limit=200` (`<id>`: a 22-character playlist id, or `liked` for the
+  account's Liked Songs; `limit` 1–500) →
+  `{"id", "name", "owner", "cover", "total", "songs": [{"title", "artists", "album", "durationMs", "id"}], "next"}`:
+  `artists` "A, B", `id` the track's Spotify id ("" none), `durationMs` 0 when unknown; `name`, `owner`
+  and `cover` with offset 0 only (Liked Songs' `name` is "": the Rondo names it in its own language);
+  `next` the next page's offset, null after the last. Episodes and local files count for paging but
+  aren't songs. Liked Songs come at most 100 a page. Errors: 400 `id`; 404 `not_found` (no such
+  playlist, or a private one this account can't see); 403 `signed_out` (`liked` without an account, or
+  cookies Spotify says are signed out); 502 `spotify`. Cookies that are signed out leave a public
+  playlist to the guest's token.
+- `GET /spotify/library` → `{"liked": {"total": 812 | null}, "playlists": [{"id", "name", "owner", "cover",
+  "total": 50 | null}]}`: every playlist in the account's library (its own and followed, folders
+  flattened, library order, up to 1000); `total` null when Spotify doesn't say. 403 `signed_out`, 502
+  `spotify`.
+- `GET /spotify/account` → `{"signedIn": true, "name", "id"}` (`id` the username), `{"signedIn": false}` (no
+  cookies) or `{"signedIn": false, "expired": true}`; asked of Spotify at most every 10 minutes, at once
+  after the cookies change. 502 `spotify`.
 
 ## RSS podcasts for the Rondo (device token)
 

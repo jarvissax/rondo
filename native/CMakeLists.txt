@@ -93,7 +93,7 @@ if(EXISTS ${TP}/lib/libcurl.a)
   target_link_libraries(uploadtest PRIVATE rondo_net)
   # direct mode (N7): YouTube without a server, behind a local copy of the server's API (rondo-core)
   add_library(rondo_direct STATIC direct/json.cpp direct/innertube.cpp direct/tv_auth.cpp direct/model.cpp direct/music.cpp direct/podcasts.cpp direct/rss.cpp direct/video.cpp
-    direct/streams.cpp direct/lyrics.cpp direct/routes.cpp direct/server.cpp direct/rss_parse.cpp)
+    direct/streams.cpp direct/lyrics.cpp direct/routes.cpp direct/server.cpp direct/rss_parse.cpp direct/spotify.cpp direct/spotify_parse.cpp)
   target_link_libraries(rondo_direct PUBLIC rondo_net rondo_core)
 endif()
 

@@ -15,6 +15,7 @@
 #include "music.h"
 #include "podcasts.h"
 #include "rss.h"
+#include "spotify.h"
 #include "streams.h"
 #include "video.h"
 
@@ -313,6 +314,7 @@ void route(const Request& r, Response& out) {
   const std::string& p = r.path;
   forgetAgainIfDue();
   if (rss::route(r, out)) return;  // the main menu's Podcasts (RSS feeds), in both modes
+  if (spotify::route(r, out)) return;  // the dashboard's Spotify page: playlists, Liked Songs, the account
   if (r.method == "POST") return post(r, out);
   if (p == "/healthz") {
     // what the screens read: up, and whether the account's tabs show (signed in with cookies)

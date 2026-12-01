@@ -1,6 +1,7 @@
 // The server's admin page (docs/dev/server-api.md): first-run setup with a code from the log, admin
-// sign-in, the YouTube account (cookies.txt), the one Rondo device and its token, yt-dlp, recent
-// warnings. The page itself is static files in server/admin/, served at /admin/.
+// sign-in, the YouTube account (cookies.txt), the Spotify account (spotify-cookies.txt), the one Rondo
+// device and its token, yt-dlp, recent warnings. The page itself is static files in server/admin/,
+// served at /admin/.
 
 import { VERSION } from "./version.js";
 import { execFile } from "node:child_process";
@@ -21,6 +22,7 @@ import type { ServerUpdate } from "./serverUpdate.js";
 import { isNewer, type Updates } from "./updates.js";
 import { pageStrings } from "./lang.js";
 import type { PodcastIndex } from "./podcastIndex.js";
+import { isSpotifyCookiesFile, type Spotify, SpotifyError } from "./spotify.js";
 
 const run = promisify(execFile);
 // the container's yt-dlp installer (infra/ytdlp-install.sh, copied into the image)
@@ -72,6 +74,8 @@ export interface AdminDeps {
   whatsapp?: WhatsApp;
   // podcast search in Podcast Index with the key pasted here (podcastIndex.ts)
   podcastIndex?: PodcastIndex;
+  // the Spotify account the Spotify import reads with (spotify.ts); none when left out
+  spotify?: Spotify;
 }
 
 // a Podcast Index API key or secret as pasted: printable ASCII, no spaces
@@ -337,6 +341,7 @@ export class Admin {
       tv: this.deps.tv?.state() ?? null,
       whatsapp: this.deps.whatsapp?.status() ?? null,
       podcastIndex: this.podcastIndexState(),
+      spotify: this.spotifyState(),
       updates: this.updates(h.ytdlp),
     };
   }
@@ -418,6 +423,67 @@ export class Admin {
   }
 
   // --- Podcast Index (podcast search on the Rondo) ---
+
+  // --- Spotify account (spotify.ts) ---
+
+  private spotifyChecking: Promise<unknown> | null = null;
+
+  // whether spotify-cookies.txt is there, and who it signed in as at the last check (none yet: one
+  // starts in the background, so the page shows it on its next poll)
+  spotifyState() {
+    const sp = this.deps.spotify;
+    if (!sp) return null;
+    const present = existsSync(this.deps.config.spotifyCookiesFile);
+    const c = sp.checked;
+    if (present && !c && !this.spotifyChecking) void this.checkSpotify().catch(() => undefined);
+    return {
+      present,
+      signedIn: present && c ? c.account.signedIn : null,
+      expired: present && c && !c.account.signedIn ? !!c.account.expired : false,
+      account: present && c?.account.signedIn ? { name: c.account.name, id: c.account.id } : null,
+      checkedAt: present && c ? c.at : null,
+    };
+  }
+
+  // Who the cookies sign in as, asked of Spotify now. Throws when Spotify can't be asked.
+  async checkSpotify() {
+    const sp = this.deps.spotify;
+    if (!sp) return { signedIn: false, expired: false, account: null };
+    const run = sp.account(true);
+    this.spotifyChecking = run;
+    try {
+      const a = await run;
+      if (!a.signedIn && a.expired) this.deps.log.warn("spotify-cookies.txt is signed out: upload new cookies on the admin page");
+      return { signedIn: a.signedIn, expired: !a.signedIn && !!a.expired, account: a.signedIn ? { name: a.name, id: a.id } : null };
+    } catch (err) {
+      sp.warn(err);
+      throw err;
+    } finally {
+      this.spotifyChecking = null;
+    }
+  }
+
+  // null when the text isn't a cookies.txt with Spotify's sign-in cookie
+  async saveSpotifyCookies(text: string) {
+    if (!this.deps.spotify || !isSpotifyCookiesFile(text)) return null;
+    const file = this.deps.config.spotifyCookiesFile;
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, text, { mode: 0o600 });
+    await chmod(file, 0o600);
+    this.deps.spotify.forget();
+    this.deps.log.info("spotify-cookies.txt replaced from the admin page");
+    try {
+      return await this.checkSpotify();
+    } catch {
+      return { signedIn: null, expired: false, account: null };
+    }
+  }
+
+  async removeSpotifyCookies() {
+    await rm(this.deps.config.spotifyCookiesFile, { force: true });
+    this.deps.spotify?.forget();
+    this.deps.log.info("spotify-cookies.txt removed from the admin page");
+  }
 
   // whether a key is saved, its first characters and when; the secret never leaves the server
   podcastIndexState() {
@@ -620,6 +686,25 @@ export function registerAdminRoutes(app: FastifyInstance, admin: Admin): void {
       return { ok: true };
     });
     scope.post("/admin/api/podcasts/check", async () => admin.checkPodcastIndex());
+    // Spotify: the account the Spotify import reads private playlists and Liked Songs with (a
+    // cookies.txt from a browser signed in to open.spotify.com)
+    scope.get("/admin/api/spotify", async () => admin.spotifyState() ?? { present: false, signedIn: null, expired: false, account: null, checkedAt: null });
+    scope.post<{ Body: string }>("/admin/api/spotify", async (req, reply) => {
+      const saved = await admin.saveSpotifyCookies(typeof req.body === "string" ? req.body : "");
+      if (!saved) return reply.code(400).send({ error: "format" });
+      return { ok: true, ...saved };
+    });
+    scope.delete("/admin/api/spotify", async () => {
+      await admin.removeSpotifyCookies();
+      return { ok: true };
+    });
+    scope.post("/admin/api/spotify/check", async (_req, reply) => {
+      try {
+        return await admin.checkSpotify();
+      } catch (err) {
+        return reply.code(502).send({ error: err instanceof SpotifyError ? err.code : "spotify" });
+      }
+    });
     scope.post("/admin/api/whatsapp/unlink", async (_req, reply) => {
       const wa = admin.whatsapp;
       if (!wa) return reply.code(404).send({ error: "not_found" });

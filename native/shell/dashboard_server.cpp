@@ -45,6 +45,7 @@
 #include "dashboard.h"
 #include "file_ops.h"
 #include "../direct/innertube.h"
+#include "../direct/spotify.h"
 #include "main_queue.h"
 #include "podcasts.h"
 #include "rss.h"
@@ -415,6 +416,18 @@ Response youtubeAccount(bool reload) {
   int st = coreCall(false, reload ? "/account?reload=1" : "/account", "", body, 25000);
   if (st != 200 || body.size() < 2 || body[0] != '{') return json("{\"mode\":\"direct\",\"signedIn\":false,\"unreachable\":true}");
   return json("{\"mode\":\"direct\"," + body.substr(1));
+}
+
+// The Spotify account the dashboard's Spotify page reads with: direct mode's (its cookies, uploaded
+// here), or in server mode the server's (its admin page)
+Response spotifyAccount(bool reload) {
+  bool direct = onUiValue<bool>([] { return directMode(); });
+  std::string mode = direct ? "{\"mode\":\"direct\"," : "{\"mode\":\"server\",";
+  std::string body;
+  int st = coreCall(false, reload ? "/spotify/account?reload=1" : "/spotify/account", "", body, 60000);
+  if (st == 200 && body.size() > 2 && body[0] == '{') return json(mode + body.substr(1));
+  if (st == 404 && !direct) return json(mode + "\"signedIn\":false,\"oldServer\":true}");
+  return json(mode + "\"signedIn\":false,\"unreachable\":true}");
 }
 
 // --- the card ---
@@ -1831,7 +1844,9 @@ std::string spotifyJson() {
     songs.push_back(obj({{"title", str(x.title)}, {"artists", str(x.artists)}, {"album", str(x.album)}, {"durationMs", num(int64_t(x.durationMs))},
                          {"state", str(kStates[x.state])}, {"pick", num(int64_t(x.pick))}, {"found", arr(found)}}));
   }
-  return obj({{"key", str(im.key)}, {"name", str(im.name)}, {"cover", im.cover.empty() ? kNull : str(im.cover)}, {"limited", boolean(im.limited)},
+  // total: the songs read so far (all of them once reading is over); spotifyTotal: what Spotify says it has
+  return obj({{"key", str(im.key)}, {"name", str(im.name)}, {"cover", im.cover.empty() ? kNull : str(im.cover)},
+              {"limited", im.limited.empty() ? kNull : str(im.limited)}, {"reading", boolean(im.reading)}, {"spotifyTotal", num(int64_t(im.total))},
               {"running", boolean(im.running)}, {"done", num(int64_t(im.done))}, {"total", num(int64_t(im.songs.size()))}, {"songs", arr(songs)}});
 }
 
@@ -2265,7 +2280,7 @@ Response Server::api(Request& r, const std::string& path) {
   }
   last_ = monoNs();
   // every body read now (except uploads): an unread body would be taken for the next request
-  std::string text = (m == "POST" || m == "PUT") && path != "/library/upload" && path != "/update" && path != "/rss/opml" && path != "/spotify/file" ? smallBody(r) : "";
+  std::string text = (m == "POST" || m == "PUT") && path != "/library/upload" && path != "/update" && path != "/rss/opml" ? smallBody(r) : "";
   auto b = std::make_shared<Body>(text);
   auto ui = [&](std::function<std::string()> make) {
     return onUi([make] { return json(make()); });
@@ -2711,48 +2726,60 @@ Response Server::api(Request& r, const std::string& path) {
     return okBody();
   }
   if (path == "/settings" && m == "GET") return ui([] { return settingsJson(); });
-  // A Spotify playlist on YouTube Music (spotify_import.h): GET how it goes; POST /spotify/link {link} or
-  // /spotify/file {name, songs: [{title, artists, album, durationMs, isrc}]} (a file the page read)
-  // starts one; /spotify/pick {song, pick}; /spotify/download; /spotify/youtube (a playlist in the
-  // account: {id}); DELETE ends it
+  // A Spotify playlist on YouTube Music (spotify_import.h): GET how it goes; POST /spotify/link {link}
+  // (a playlist's link, or "liked") starts one; /spotify/pick {song, pick}; /spotify/download;
+  // /spotify/youtube (a playlist in the account: {id}); DELETE ends it. GET /spotify/library (the
+  // account's playlists) and /spotify/account ask the server or direct mode; PUT and DELETE
+  // /spotify/cookies sign direct mode in and out
   if (path == "/spotify" && m == "GET") return ui([] { return spotifyJson(); });
   if (path == "/spotify" && m == "DELETE") return ui([] { return stopImport(), spotifyJson(); });
   if (path == "/spotify/link" && m == "POST") {
     std::string link, why;
     if (!b->text("link", link)) return error(400, "link");
+    std::string id = spotifyPlaylistId(link);
+    if (id.empty()) return error(422, tr("spotify.notALink"));
+    std::string body;
+    int status = coreCall(false, "/spotify/playlist/" + id + "?offset=0&limit=200", "", body, 90000);
     SpotifyImport list;
-    if (!readSpotifyLink(link, list, why)) return error(422, why);
-    return onUi([list] { return startImportMatching(list), json(spotifyJson()); });
+    int64_t next = -1;
+    int read = readFirstPage(id, status, body, list, next, why);
+    if (read == 0 || (read < 0 && !readSpotifyEmbed(id, list, why))) return error(422, why);
+    return onUi([list, next] { return startImportMatching(list, next), json(spotifyJson()); });
   }
-  if (path == "/spotify/file" && m == "POST") {
-    int64_t length = r.length();
-    if (length <= 0 || length > (4 << 20)) return error(400, "size");
+  if (path == "/spotify/library" && m == "GET") {
+    std::string body;
+    int status = coreCall(false, "/spotify/library", "", body, 120000);
+    if (status == 200) return json(body);
+    if (status == 403) return error(403, tr("spotify.signedOut"));
+    if (status == 404) return error(404, tr("spotify.needsNewerServer"));
+    return error(status == 0 ? 504 : 502, status == 0 ? tr("spotify.noConnection") : tr("spotify.unreadable"));
+  }
+  if (path == "/spotify/account" && m == "GET") return spotifyAccount(false);
+  if (path == "/spotify/cookies" && (m == "PUT" || m == "DELETE")) {
     std::string text;
-    streamBody(r, length, [&](const char* p, size_t n) {
-      text.append(p, n);
-      return true;
-    });
-    Body f(text);
-    SpotifyImport list;
-    f.text("name", list.name);
-    if (list.name.empty()) list.name = "Spotify";
-    size_t i, n;
-    yyjson_val* v;
-    yyjson_arr_foreach(f.get("songs"), i, n, v) {
-      if (list.songs.size() >= 5000) break;  // a YouTube playlist's most
-      auto s = [v](const char* k) {
-        yyjson_val* x = yyjson_obj_get(v, k);
-        return yyjson_is_str(x) ? std::string(yyjson_get_str(x), yyjson_get_len(x)) : std::string();
-      };
-      ImportSong song;
-      song.title = s("title"), song.artists = s("artists"), song.album = s("album"), song.isrc = s("isrc");
-      yyjson_val* ms = yyjson_obj_get(v, "durationMs");
-      song.durationMs = yyjson_is_num(ms) ? int(yyjson_get_num(ms)) : 0;
-      if (!song.title.empty()) list.songs.push_back(std::move(song));
+    if (m == "PUT") {
+      b->text("cookies", text);
+      if (!direct::spotify::isCookiesText(text)) return error(400, tr("api.spotify.notCookies"));
     }
-    if (list.songs.empty()) return error(422, tr("spotify.empty"));
-    list.key = importFileKey(list.name);
-    return onUi([list] { return startImportMatching(list), json(spotifyJson()); });
+    std::string ok = onUiValue<std::string>([text, m] {
+      if (!directMode()) return tr("api.spotify.serverAccount");  // the server's own: its admin page
+      std::string file = g_prefsPath.substr(0, g_prefsPath.rfind('/') + 1) + "spotify-cookies.txt";
+      if (m == "DELETE") {
+        unlink(file.c_str());
+      } else {
+        std::string tmp = file + ".part";
+        int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);  // the account: nobody else's to read
+        bool w = fd >= 0 && write(fd, text.data(), text.size()) == ssize_t(text.size());
+        if (fd >= 0) w = close(fd) == 0 && w;
+        if (!w || rename(tmp.c_str(), file.c_str()) != 0) {
+          unlink(tmp.c_str());
+          return tr("api.youtube.cookiesNotSaved");
+        }
+      }
+      return std::string();
+    });
+    if (!ok.empty()) return error(m == "PUT" && ok == tr("api.spotify.serverAccount") ? 409 : 500, ok);
+    return spotifyAccount(true);
   }
   if (path == "/spotify/pick" && m == "POST") {
     int64_t song = -1, pick = -2;

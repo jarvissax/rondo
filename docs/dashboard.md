@@ -244,14 +244,19 @@ there, after a restart too. The Y1 has the same lists in YouTube › Home › Do
 Music › Home › Downloads. In Library › Playlists, a downloaded playlist is marked YouTube Music: it
 plays and shuffles, **Update download** brings it up to date, and it isn't edited there.
 
-**From Spotify:** a Spotify playlist, found on YouTube Music. Paste a public playlist's link and press
-**Find songs** for its first 100 songs (Spotify's page gives no more without an account), or **Open
-a file** exported from Spotify for all of them, up to 5000:
+**Spotify:** a Spotify playlist, found on YouTube Music. Paste any playlist's link
+(`open.spotify.com/playlist/…`, `spotify:playlist:…`) and press **Find songs**: your Rondo reads all
+its songs, up to 5000 (a YouTube Music playlist's most), through your Rondo server (3.11.0 or newer),
+or itself in direct mode. Spotify's own playlists work too. With an older server it gets the first
+100 songs from Spotify's embed page and says so.
 
-- a `.csv` from [Exportify](https://exportify.app) (one per playlist), or from another tool that
-  exports playlists with a track name and artist column (a playlist column splits it);
-- `Playlist1.json` or `YourLibrary.json` (Liked Songs) from Spotify's own data download (Spotify's
-  Account › Privacy settings › Download your data); a file with several playlists asks which one.
+**Spotify account** (optional): public playlists need none. Sign in for your **Liked Songs**, your
+private playlists and **Your playlists**, the list of every playlist in your library (your own and the
+ones you saved): press one to find its songs. In direct mode, upload a `cookies.txt` exported from a
+private browser window signed in at open.spotify.com (the steps are on the page; close the window
+without signing out); it stays on your Rondo, and Rondo only reads your playlists, never changes them.
+Through a server, the server's own account counts: sign in on its admin page's Spotify section.
+Spotify's terms don't allow apps like this one, so use it at your own risk.
 
 Your Rondo looks for each song on YouTube Music by its title, artists and length (what Spotify adds,
 such as "- 2009 Remaster", aside), and for an official video when the song isn't there; karaoke,

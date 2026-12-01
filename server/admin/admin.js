@@ -90,6 +90,7 @@ const S = {
   cookieBusy: false,
   rz: { updating: false, updateStart: 0, update: null, testing: false, test: null },
   pc: { editing: false, saving: false, checking: false, check: null }, // the Podcast Index key
+  sp: { busy: false, checking: false }, // the Spotify account's cookies.txt
 };
 const now = () => Date.now() + S.skew;
 
@@ -413,6 +414,7 @@ signinForm.addEventListener('submit', async (e) => {
 const NAV = [
   { id: 'overview', label: t('nav.overview'), short: t('nav.overview'), tile: 'rondo' },
   { id: 'youtube', label: 'YouTube', short: 'YouTube', tile: 'youtube' },
+  { id: 'spotify', label: 'Spotify', short: 'Spotify', tile: 'spotify' },
   { id: 'whatsapp', label: 'WhatsApp', short: 'WhatsApp', tile: 'whatsapp' },
   { id: 'podcasts', label: t('nav.podcasts'), short: t('nav.podcasts'), tile: 'podcasts', glyph: 'podcast' },
   { id: 'device', label: t('nav.device'), short: t('nav.device'), tile: 'device', glyph: 'player' },
@@ -420,13 +422,15 @@ const NAV = [
   { id: 'activity', label: t('nav.activity'), short: t('nav.activity'), tile: 'activity', glyph: 'pulse' },
   { id: 'admin', label: t('nav.admin'), short: t('nav.adminShort'), tile: 'settings', glyph: 'lock' },
 ];
-// YouTube and WhatsApp show their own logos on white tiles, as on the Rondo
-const tileHtml = (tile, glyph, extra = '') => tile === 'youtube' ? ytTile(extra) : tile === 'whatsapp' ? waTile(extra)
+// YouTube, Spotify and WhatsApp show their own logos, as on the Rondo
+const tileHtml = (tile, glyph, extra = '') => tile === 'youtube' ? ytTile(extra) : tile === 'whatsapp' ? waTile(extra) : tile === 'spotify' ? spTile(extra)
   : `<span class="tile t-${tile}${extra}">${glyph ? icon(glyph) : markTile}</span>`;
 const waTile = (extra = '') => `<span class="tile t-whatsapp${extra}"><svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg></span>`;
 // YouTube's and WhatsApp's logos in white on their own colors, like the page's other tiles (YouTube's
 // play mark cut out in its tile's red)
 const ytTile = (extra = '') => `<span class="tile t-youtube${extra}"><svg class="brand-glyph yt" viewBox="0 0 28.57 20" aria-hidden="true"><path fill="currentColor" d="M27.9727 3.12324C27.6435 1.89323 26.6768 .926623 25.4468 .597366C23.2197 0 14.285 0 14.285 0C14.285 0 5.35042 0 3.12323 .597366C1.89323 .926623 .926623 1.89323 .597366 3.12324C0 5.35042 0 10 0 10C0 10 0 14.6496 .597366 16.8768C.926623 18.1068 1.89323 19.0734 3.12323 19.4026C5.35042 20 14.285 20 14.285 20C14.285 20 23.2197 20 25.4468 19.4026C26.6768 19.0734 27.6435 18.1068 27.9727 16.8768C28.5701 14.6496 28.5701 10 28.5701 10C28.5701 10 28.5677 5.35042 27.9727 3.12324Z"/><path class="cut" d="M11.4253 14.2854L18.8477 10.0004L11.4253 5.71533Z"/></svg></span>`;
+// Spotify's mark (Simple Icons, CC0): the waves cut out, the tile showing through
+const spTile = (extra = '') => `<span class="tile t-spotify${extra}"><svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z"/></svg></span>`;
 function buildNav() {
   $('#nav').innerHTML = NAV.map((n) => `<a href="#${n.id}" data-id="${n.id}">${tileHtml(n.tile, n.glyph)}<span>${esc(n.label)}</span><span class="nav-badge"></span>${icon('chevron', 'chev')}</a>`).join('');
   $('#tabs').innerHTML = NAV.map((n) => `<a class="tab" href="#${n.id}" data-id="${n.id}"><span class="tab-wrap">${tileHtml(n.tile, n.glyph)}<span class="nav-badge"></span></span><span>${esc(n.short)}</span></a>`).join('');
@@ -452,6 +456,7 @@ function renderView(id = S.route) {
   if (!S.status) return;
   if (id === 'overview') renderOverview();
   if (id === 'youtube') renderYouTube();
+  if (id === 'spotify') renderSpotify();
   if (id === 'whatsapp') renderWhatsApp();
   if (id === 'podcasts') renderPodcasts();
   if (id === 'device') renderDevice();
@@ -591,7 +596,7 @@ function renderChrome() {
   setHtml($('#topStatus'), connHtml(a.https));
   const up = (a.s.uptimeSec ?? 0) + Math.floor((Date.now() - S.statusAt) / 1000);
   setHtml($('#sideFoot'), `${connHtml(a.https)}<small>${te('chrome.serverUp', { version: a.s.version || '', uptime: uptime(up) })}</small>`);
-  const badges = { youtube: a.yt.level, device: a.dev.level, resolver: a.rz.level };
+  const badges = { youtube: a.yt.level, spotify: spRow(st0().spotify).level, device: a.dev.level, resolver: a.rz.level };
   $$('.nav-badge').forEach((b) => {
     const level = badges[b.closest('[data-id]').dataset.id];
     const badge = level === 'bad' || level === 'warn'
@@ -658,6 +663,7 @@ function renderOverview() {
     row({ tile: a.https ? 'ok' : 'warn', glyph: a.https ? 'lock' : 'unlock', title: t('overview.connection'), sub: a.conn.sub, level: a.conn.level, pillText: a.conn.pill }),
     row({ href: '#resolver', tile: 'resolver', glyph: 'bolt', title: t('nav.resolver'), sub: t('overview.ytdlpLine', { version: a.y.version || t('overview.versionUnknown'), status: a.rz.sub }), level: a.rz.level, pillText: a.rz.pill }),
     row({ href: '#youtube', tile: 'youtube', title: 'YouTube', sub: a.yt.detail, level: a.yt.level, pillText: a.yt.pill }),
+    st0().spotify ? row({ href: '#spotify', tile: 'spotify', title: 'Spotify', ...spRow(st0().spotify) }) : '',
     row({ href: '#device', tile: 'device', glyph: 'player', title: t('nav.device'), sub: a.dev.detail, level: a.dev.level, pillText: a.dev.pill }),
     st0().whatsapp ? row({ href: '#whatsapp', tile: 'whatsapp', title: 'WhatsApp', ...waRow(st0().whatsapp) }) : '',
     st0().podcastIndex ? row({ href: '#podcasts', tile: 'podcasts', glyph: 'podcast', title: t('nav.podcasts'), ...pcRow(st0().podcastIndex) }) : '',
@@ -871,11 +877,11 @@ async function removeCookies() {
   } catch (e) { if (e.status !== 401) toast(t('cookies.notRemoved', { reason: reason(e) }), 'err'); }
 }
 
-// drag and drop: anywhere on the YouTube page
+// drag and drop: anywhere on the YouTube page, or the Spotify one
 const drop = $('#drop'), dropzone = $('#cookieDrop');
 let dragDepth = 0;
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-const canDrop = () => S.booted && !screens.app.hidden && S.route === 'youtube' && !sheet.open && !S.cookieBusy;
+const canDrop = () => S.booted && !screens.app.hidden && !sheet.open && ((S.route === 'youtube' && !S.cookieBusy) || (S.route === 'spotify' && !S.sp.busy));
 window.addEventListener('dragenter', (e) => {
   if (!hasFiles(e)) return;
   e.preventDefault();
@@ -900,10 +906,120 @@ window.addEventListener('drop', (e) => {
   drop.hidden = true;
   if (!canDrop()) return;
   const files = [...e.dataTransfer.files];
-  if (files.length > 1) return cookieError(t('cookies.dropOne'));
-  uploadCookies(files[0]);
+  const spotify = S.route === 'spotify';
+  if (files.length > 1) return (spotify ? spError : cookieError)(t('cookies.dropOne'));
+  (spotify ? uploadSpotify : uploadCookies)(files[0]);
 });
 dropzone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#cookieFile').click(); } });
+
+// ---------- Spotify account (spotify.ts on the server) ----------
+// the overview's row, and the nav badge (only when the cookies are signed out)
+function spRow(sp) {
+  if (!sp || !sp.present) return { sub: t('spotify.overviewOff'), level: 'off', pillText: t('shared.signedOut') };
+  if (sp.signedIn === true) return { sub: sp.account?.name ? t('account.signedInAs', { name: sp.account.name }) : t('shared.signedIn'), level: 'ok', pillText: t('shared.signedIn') };
+  if (sp.signedIn === false) return { sub: t('cookies.signedOutUpload'), level: 'bad', pillText: t('shared.signedOut') };
+  return { sub: t('spotify.notCheckedYet'), level: 'off', pillText: t('shared.notChecked') };
+}
+function renderSpotify() {
+  const sp = st0().spotify || { present: false };
+  let lead;
+  if (sp.present && sp.signedIn === true && sp.account?.name) lead = `<span class="avatar" aria-hidden="true">${esc([...sp.account.name.trim()][0]?.toUpperCase() || '?')}</span>`;
+  else lead = tileHtml(!sp.present ? 'off' : sp.signedIn === false ? 'bad' : sp.signedIn === true ? 'spotify' : 'off', sp.signedIn === false ? 'alert' : 'account');
+  const title = !sp.present ? t('shared.notSignedIn') : sp.signedIn === false ? t('spotify.signedOutTitle')
+    : sp.signedIn === true ? (sp.account?.name ? t('account.signedInAs', { name: sp.account.name }) : t('shared.signedIn')) : t('cookies.uploaded');
+  const sub = !sp.present ? t('spotify.publicOnly')
+    : sp.signedIn === false ? (sp.checkedAt ? `${t('spotify.sessionEnded')} ${t('cookies.checkedAgoSentence', { ago: ago(sp.checkedAt) })}` : t('spotify.sessionEnded'))
+    : sp.signedIn === true ? [sp.account?.id || '', sp.checkedAt ? t('cookies.checkedAgo', { ago: ago(sp.checkedAt) }) : ''].filter(Boolean).join(' · ')
+    : t('spotify.notCheckedYet');
+  const { level, pillText } = spRow(sp);
+  const actions = sp.present ? `
+    <div class="row-actions">
+      <button class="btn${S.sp.checking ? ' is-busy' : ''}" type="button" data-act="spCheck"${S.sp.checking ? ' disabled' : ''}>${icon('refresh')}<span>${S.sp.checking ? te('cookies.checkingBusy') : sp.signedIn == null ? te('cookies.checkNow') : te('cookies.checkAgain')}</span></button>
+      <button class="btn btn-red-text push" type="button" data-act="spRemove">${icon('trash')}<span>${te('cookies.remove')}</span></button>
+    </div>` : '';
+  setHtml($('#spState'), `
+    <div class="row acct">${lead}
+      <div class="row-main"><div class="row-title">${esc(title)}</div>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ''}</div>
+      ${pill(level, pillText)}
+    </div>${actions}`);
+  $('#h-spUpload').textContent = sp.present ? t('cookies.replace') : t('cookies.upload');
+  renderSpDropzone();
+}
+function renderSpDropzone() {
+  const dz = $('#spDrop');
+  dz.classList.toggle('is-busy', S.sp.busy);
+  $('.dz-ico', dz).innerHTML = S.sp.busy ? spinner() : icon('file');
+  const touch = matchMedia('(hover: none)').matches;
+  $('#spDzTitle').textContent = S.sp.busy ? t('spotify.checkingWithSpotify') : touch ? t('cookies.choose') : t('cookies.dropHere');
+  $('#spDzSub').innerHTML = S.sp.busy ? te('cookies.takesSeconds')
+    : touch ? te('cookies.subTouch') : th('cookies.subMouse', { choose: html(`<u>${te('cookies.chooseFile')}</u>`) });
+  $('#spFile').disabled = S.sp.busy;
+}
+function spError(msg) {
+  const box = $('#spErr');
+  box.hidden = !msg;
+  $('span', box).textContent = msg || '';
+}
+async function uploadSpotify(file) {
+  spError('');
+  if (!file || S.sp.busy) return;
+  if (file.size > 1024 * 1024) return spError(t('cookies.tooLarge'));
+  if (!file.size) return spError(t('cookies.empty'));
+  let text;
+  try { text = await file.text(); } catch { return spError(t('cookies.unreadable')); }
+  if (!/spotify\.com/i.test(text) || !/\tsp_dc\t/.test(text)) return spError(t('spotify.badFormat'));
+  S.sp.busy = true;
+  renderSpDropzone();
+  try {
+    const r = await api('POST', '/spotify', text, { text: true, timeout: 60000 });
+    text = null;
+    S.status.spotify = { ...S.status.spotify, present: true, signedIn: r.signedIn ?? null, expired: !!r.expired, account: r.account ?? null, checkedAt: r.signedIn == null ? null : now() };
+    if (r.signedIn) toast(r.account?.name ? t('cookies.savedAs', { name: r.account.name }) : t('cookies.saved'));
+    else if (r.signedIn === false) spError(t('spotify.savedSignedOut'));
+    else toast(t('spotify.savedUnchecked'));
+  } catch (e) {
+    if (e.status === 401) return;
+    if (e.code === 'format') spError(t('spotify.badFormat'));
+    else if (e.status === 413) spError(t('cookies.tooLarge'));
+    else spError(t('cookies.notUploaded', { reason: reason(e) }));
+  } finally {
+    S.sp.busy = false;
+    $('#spFile').value = '';
+    renderChrome();
+    if (S.route === 'spotify') renderSpotify();
+  }
+}
+$('#spFile').addEventListener('change', (e) => uploadSpotify(e.target.files[0]));
+$('#spDrop').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#spFile').click(); } });
+async function spCheck() {
+  if (S.sp.checking) return;
+  S.sp.checking = true;
+  renderSpotify();
+  try {
+    const r = await api('POST', '/spotify/check', undefined, { timeout: 60000 });
+    S.status.spotify = { ...S.status.spotify, signedIn: r.signedIn ?? null, expired: !!r.expired, account: r.account ?? null, checkedAt: now() };
+    if (r.signedIn) toast(r.account?.name ? t('cookies.stillSignedInAs', { name: r.account.name }) : t('cookies.stillSignedIn'));
+    else toast(t('spotify.saysSignedOut'), 'err');
+  } catch (e) {
+    if (e.status !== 401) toast(e.code === 'spotify' ? t('spotify.unreachable') : t('cookies.couldntCheck', { reason: reason(e) }), 'err');
+  } finally {
+    S.sp.checking = false;
+    renderChrome();
+    if (S.route === 'spotify') renderSpotify();
+  }
+}
+async function spRemove() {
+  const ok = await confirmSheet({ title: t('spotify.removeTitle'), text: t('spotify.removeText'), action: t('cookies.removeAction') });
+  if (!ok) return;
+  try {
+    await api('DELETE', '/spotify');
+    S.status.spotify = { present: false, signedIn: null, expired: false, account: null, checkedAt: null };
+    spError('');
+    toast(t('cookies.removed'));
+    renderChrome();
+    renderSpotify();
+  } catch (e) { if (e.status !== 401) toast(t('cookies.notRemoved', { reason: reason(e) }), 'err'); }
+}
 
 // ---------- WhatsApp ----------
 // the overview's row: what the link is now
@@ -1471,6 +1587,8 @@ const ACTIONS = {
   waUnlink,
   pcCheck,
   pcRemove,
+  spCheck,
+  spRemove,
   pcReplace: () => { S.pc.editing = true; S.pc.check = null; renderPodcasts(); setTimeout(() => $('#pcKey')?.focus(), 30); },
   pcCancel: () => { S.pc.editing = false; renderPodcasts(); },
 };

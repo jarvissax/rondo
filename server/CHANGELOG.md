@@ -4,6 +4,24 @@ The server's releases, newest first (tags `server-v<version>`, on the
 [releases page](https://github.com/jarvissax/rondo/releases)). Until 3.0.1 the server shared Rondo's
 version, and its changes are in Rondo's [CHANGELOG.md](../CHANGELOG.md).
 
+## 3.11.0 (December 1, 2026)
+
+New routes only: nothing an older Rondo asks changes.
+
+- **Whole Spotify playlists** for the Rondo's Spotify import: `GET /spotify/playlist/<id>` reads a
+  public playlist page by page, every song of it, rather than the first 100 that Spotify's embed page
+  gives. The server reads Spotify the way its own web player at open.spotify.com does, with no
+  developer app or API key. These are Spotify's private interfaces, so they can change without
+  notice: when they do, the admin page's Activity says so and the Rondo falls back to the first 100.
+- **Your Spotify account:** the admin page has a new **Spotify** section to upload a cookies.txt
+  exported from a browser signed in to open.spotify.com, check it, replace it or remove it. With it the
+  Rondo also imports your private playlists and your Liked Songs (`GET /spotify/playlist/liked`), and
+  lists every playlist in your library (`GET /spotify/library`) and who you're signed in as
+  (`GET /spotify/account`). The server only reads; it never changes anything in the account. The
+  cookies are saved in `/data/secrets/spotify-cookies.txt` (`SPOTIFY_COOKIES_FILE`) and never logged or
+  shown. Using Spotify this way isn't allowed by Spotify's terms for developers, and Spotify may block
+  it.
+
 ## 3.10.0 (November 30, 2026)
 
 - **720p for 60 fps videos:** `/s/<id>/298`, the 720p a video made at 60 frames a second has instead

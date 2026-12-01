@@ -166,20 +166,30 @@ Jellyfin, Plex and Kodi expect (`native/core/organize.h`).
 - `POST /api/downloads/playlist?id=<YouTube id>` updates a downloaded playlist (not an imported one: its id starts with `spotify`); `DELETE
   /api/downloads/playlist?id=<YouTube id>` deletes it (`&songs=1`: its songs too, as above).
 
-### From Spotify (a playlist found on YouTube Music; one import at a time, kept until Rondo stops)
-- `GET /api/spotify` → `{"key", "name", "cover", "limited", "running", "done", "total", "songs": [{"title",
-  "artists", "album", "durationMs", "state": "waiting" | "found" | "unsure" | "missing" | "failed", "pick",
-  "found": [{"id", "kind": "song" | "video", "title", "subtitle", "durationSec", "art"}]}]}`: `pick` is the
-  index in `found` taken (-1: skipped); `art` goes through `/api/thumb`; `limited`: a link's playlist
-  cut at Spotify's 100. `DELETE /api/spotify` ends it (the empty shape back).
-- `POST /api/spotify/link` `{"link"}` (open.spotify.com/playlist/…, spotify:playlist:…): the Rondo reads
-  Spotify's embed page and starts looking (422 with a sentence when it can't: not a link, private or
-  gone, unreadable, no connection). `POST /api/spotify/file` `{"name", "songs": [{"title", "artists",
-  "album"?, "durationMs"?, "isrc"?}]}` (up to 4 MB, 5000 songs): a file the page read. Both → the `GET`
-  shape, `running` until every song was looked for (3 at a time).
+### Spotify (a playlist found on YouTube Music; one import at a time, kept until Rondo stops)
+- `GET /api/spotify` → `{"key", "name", "cover", "limited", "reading", "spotifyTotal", "running", "done", "total",
+  "songs": [{"title", "artists", "album", "durationMs", "state": "waiting" | "found" | "unsure" | "missing" |
+  "failed", "pick", "found": [{"id", "kind": "song" | "video", "title", "subtitle", "durationSec", "art"}]}]}`:
+  `total` the songs read so far (all of them once `reading` is false), `spotifyTotal` what Spotify says the
+  playlist has (0 unknown); `pick` is the index in `found` taken (-1: skipped); `art` goes through
+  `/api/thumb`, `cover` is Spotify's own address; `limited` why not all of it came: null, `"old_server"` or
+  `"spotify"` (Spotify's embed page: the first 100), `"stopped"` (a page after the first failed), `"most"`
+  (5000). `DELETE /api/spotify` ends it (the empty shape back).
+- `POST /api/spotify/link` `{"link"}` (open.spotify.com/playlist/…, spotify:playlist:…, a playlist's id, or
+  `"liked"` for Liked Songs): the Rondo reads the playlist's first page (200 songs) through the server or direct
+  mode (`GET /spotify/playlist/<id>`, [server-api.md](server-api.md)), then the rest as it looks (3 songs at a
+  time). An older server (no such route) or Spotify's web player unreadable: Spotify's embed page instead
+  (`limited`). 422 with a sentence when it can't: not a link, not found or someone else's private one, Liked
+  Songs signed out, no connection. → the `GET` shape, `running` until every song was looked for.
+- `GET /api/spotify/library` → `{"liked": {"total"}, "playlists": [{"id", "name", "owner", "cover", "total"}]}`, the
+  account's (the server's, or direct mode's); 403 signed out, 404 an older server, 502/504 with a sentence.
+- `GET /api/spotify/account` → `{"mode": "direct" | "server", "signedIn", "name"?, "id"?, "expired"?, "unreachable"?,
+  "oldServer"?}`. `PUT /api/spotify/cookies` `{"cookies"}` (a cookies.txt with open.spotify.com's `sp_dc`; 400
+  otherwise, 409 in server mode: the server has its own) signs direct mode in (`spotify-cookies.txt` beside the
+  prefs, 0600), `DELETE` signs it out; both → the account shape.
 - `POST /api/spotify/pick` `{"song", "pick"}` (`pick` -1 skips it) → `{"ok": true}`.
 - `POST /api/spotify/download` → the `GET /api/downloads` shape: the songs picked queued, and a playlist of
-  them (its id `spotify:<id>` or `spotify-file:<name>`; importing it again updates it).
+  them (its id `spotify:<id>` or `spotify:liked`; importing it again updates it).
 - `POST /api/spotify/youtube` → `{"id"}` (the new playlist's YouTube id), through the server's or direct
   mode's `POST /music/playlists`; 502/504 with a sentence (an older server, no cookies.txt, no connection).
 

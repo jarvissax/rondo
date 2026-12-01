@@ -11,6 +11,8 @@ export interface Config {
   // behind Caddy: trust X-Forwarded-For/-Proto (a home server reached directly should not)
   trustProxy: boolean;
   cookiesFile: string;
+  // the Spotify account the Spotify import reads private playlists and Liked Songs with (spotify.ts)
+  spotifyCookiesFile: string;
   tvTokensFile: string;
   // ask GitHub (every 6 hours) whether a newer Rondo or yt-dlp is out; UPDATE_CHECK=0 turns it off
   updateCheck: boolean;
@@ -43,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     configFile: env.CONFIG_FILE ?? "/data/config.json",
     trustProxy: env.TRUST_PROXY !== "0",
     cookiesFile: env.COOKIES_FILE ?? "/data/secrets/cookies.txt",
+    spotifyCookiesFile: env.SPOTIFY_COOKIES_FILE ?? "/data/secrets/spotify-cookies.txt",
     // the admin page's "Sign in with a code" (tv.ts)
     tvTokensFile: env.TV_TOKENS_FILE ?? "/data/secrets/tv-oauth.json",
     updateCheck: env.UPDATE_CHECK !== "0",

@@ -210,6 +210,32 @@
       <div class="note info"><svg class="i"><use href="#i-info"/></svg><span data-i18n="cookies.separateAccount">Use a separate Google account for the server, not your main one. Anyone with this file can use that account.</span></div>
     </section>
 
+    <section class="view" id="view-spotify" aria-labelledby="h-spotify" hidden>
+      <header class="vh"><div class="vh-text"><h1 id="h-spotify">Spotify</h1>
+        <p data-i18n="spotify.intro">Your Rondo’s Spotify import reads public playlists without an account. Sign in here to import your private playlists and Liked Songs too.</p></div></header>
+
+      <h2 class="gh gh-first" data-i18n="spotify.heading">Spotify account</h2>
+      <p class="help" data-i18n="spotify.help">Optional. The server only reads your playlists; it never changes anything in your account.</p>
+      <div class="group" id="spState"></div>
+
+      <h2 class="gh" id="h-spUpload" data-i18n="cookies.upload">Upload cookies.txt</h2>
+      <label class="dropzone" id="spDrop" for="spFile">
+        <input type="file" id="spFile" accept=".txt,text/plain" class="sr-only">
+        <span class="dz-ico"><svg class="i"><use href="#i-file"/></svg></span>
+        <span class="dz-text"><b id="spDzTitle" data-i18n="cookies.dropHere">Drop cookies.txt here</b><span id="spDzSub">or <u>choose a file</u>. It goes straight to your server; this page never shows what’s inside.</span></span>
+      </label>
+      <div class="note err" id="spErr" role="alert" hidden><svg class="i"><use href="#i-alert"/></svg><span></span></div>
+
+      <h2 class="gh" data-i18n="cookies.exportHeading">Export cookies.txt safely</h2>
+      <ol class="steps">
+        <li data-i18n-html="cookies.step1"><b>Open a private window</b> (incognito) in your browser on a computer.</li>
+        <li data-i18n-html="spotify.step2"><b>Sign in to open.spotify.com</b> in that window.</li>
+        <li data-i18n-html="cookies.step3"><b>Export the cookies</b> with a cookies.txt browser extension while that page is open, then upload the file here.</li>
+        <li data-i18n-html="spotify.step4"><b>Close the private window</b> without signing out there: signing out ends the session these cookies belong to.</li>
+      </ol>
+      <div class="note info"><svg class="i"><use href="#i-info"/></svg><span data-i18n="spotify.keepSafe">Anyone with this file can use your Spotify account. It stays on this server, which only reads your playlists.</span></div>
+    </section>
+
     <section class="view" id="view-whatsapp" aria-labelledby="h-whatsapp" hidden>
       <header class="vh"><div class="vh-text"><h1 id="h-whatsapp">WhatsApp</h1>
         <p data-i18n="whatsapp.intro">Your Rondo reads and sends your WhatsApp messages through this server, which becomes one of your WhatsApp’s linked devices, as WhatsApp Web is. Link it once with a code you type on your phone.</p></div></header>

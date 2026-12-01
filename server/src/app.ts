@@ -19,6 +19,7 @@ import { execRunner, Resolver, type YtdlpRunner } from "./resolver.js";
 import type { ServerUpdate } from "./serverUpdate.js";
 import { registerTimezoneRoutes, TimezoneService } from "./timezone.js";
 import { registerUpdateRoutes, type Updates } from "./updates.js";
+import { registerSpotifyRoutes, Spotify, type SpotifyFetch } from "./spotify.js";
 import { registerStreamRoutes, type UpstreamTiming } from "./stream.js";
 import { Store } from "./store.js";
 import type { WhatsApp } from "./whatsapp.js";
@@ -31,6 +32,7 @@ export interface App {
   admin: Admin;
   tv: TvAccount;
   whatsapp?: WhatsApp;
+  spotify: Spotify;
 }
 
 export async function buildApp(
@@ -47,6 +49,8 @@ export async function buildApp(
     timezone?: TimezoneService;
     // RSS podcasts (rss.ts): how feeds are fetched and Podcast Index is asked (tests make them up)
     rss?: { source?: FeedSource; fetch?: FeedFetchOptions; indexGet?: IndexGet; now?: () => number };
+    // Spotify's web player (spotify.ts): how it's asked (tests make it up)
+    spotifyFetch?: SpotifyFetch;
     // WhatsApp (the running server's; tests build the app without it)
     whatsapp?: (log: FastifyInstance["log"]) => WhatsApp;
   } = {},
@@ -82,6 +86,8 @@ export async function buildApp(
   const whatsapp = opts.whatsapp?.(app.log); // Rondo 3.0.4: WhatsApp, linked on the admin page
   const store = new Store(config.configFile);
   // podcast search with the key pasted on the admin page
+  // Spotify playlists for the Spotify import, with the account set on the admin page
+  const spotify = new Spotify({ cookiesFile: config.spotifyCookiesFile, log: app.log, fetch: opts.spotifyFetch });
   const podcastIndex = new PodcastIndex(() => store.data.podcastIndex, opts.rss?.indexGet, opts.rss?.now);
   const admin = new Admin({
     config,
@@ -97,6 +103,7 @@ export async function buildApp(
     serverUpdate: opts.serverUpdate,
     whatsapp,
     podcastIndex,
+    spotify,
   });
   // each request in the language its Rondo speaks (Accept-Language; English when it says none):
   // YouTube is asked in it and the server's own words follow it (lang.ts)
@@ -137,6 +144,7 @@ export async function buildApp(
     source = fetcher.fetch;
   }
   registerRssRoutes(app, { feeds: new FeedCache(source, { now: opts.rss?.now }), index: podcastIndex });
+  registerSpotifyRoutes(app, spotify); // the Spotify import's playlists, its own and the account's
 
-  return { app, health, resolver, admin, tv, whatsapp };
+  return { app, health, resolver, admin, tv, whatsapp, spotify };
 }

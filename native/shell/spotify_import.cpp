@@ -7,7 +7,6 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "../core/fold.h"
 #include "../core/lang.h"
 #include "../core/net.h"
 #include "../core/song_match.h"
@@ -32,17 +31,6 @@ size_t collect(char* p, size_t s, size_t n, void* out) {
 std::string str(yyjson_val* o, const char* k) {
   yyjson_val* v = yyjson_obj_get(o, k);
   return yyjson_is_str(v) ? std::string(yyjson_get_str(v), yyjson_get_len(v)) : std::string();
-}
-
-// the playlist's id in a link: open.spotify.com/(intl-xx/)playlist/<id>, spotify:playlist:<id>
-std::string playlistId(const std::string& link) {
-  size_t at = link.find("playlist/");
-  size_t skip = 9;
-  if (at == std::string::npos) at = link.find("playlist:"), skip = 9;
-  if (at == std::string::npos) return "";
-  std::string id;
-  for (size_t i = at + skip; i < link.size() && isalnum((unsigned char)link[i]) && id.size() < 40; i++) id += link[i];
-  return id.size() >= 16 ? id : "";
 }
 
 match::Wanted wanted(const ImportSong& s) { return {s.title, s.artists, s.durationMs}; }
@@ -89,7 +77,63 @@ void matchNext() {
     g_core.get("/music/search?type=song&q=" + Api::escape(match::query(wanted(g_import.songs[i]))), 600000,
                [gen, i](int status, const std::string& body) { looked(gen, i, false, status, body); });
   }
-  if (g_inFlight == 0 && g_next >= g_import.songs.size()) g_import.running = false;
+  if (g_inFlight == 0 && g_next >= g_import.songs.size() && !g_import.reading) g_import.running = false;
+}
+
+std::string text(yyjson_val* o, const char* k) { return str(o, k); }
+
+// a page of GET /spotify/playlist/<id>: its songs added (up to a playlist's most); false when it isn't one
+bool addPage(const std::string& body, SpotifyImport& to, int64_t& next, bool first) {
+  next = -1;
+  yyjson_doc* d = yyjson_read(body.data(), body.size(), 0);
+  yyjson_val* root = d ? yyjson_doc_get_root(d) : nullptr;
+  yyjson_val* songs = yyjson_obj_get(root, "songs");
+  if (!yyjson_is_arr(songs)) {
+    if (d) yyjson_doc_free(d);
+    return false;
+  }
+  if (first) {
+    to.name = text(root, "name"), to.cover = text(root, "cover");
+    yyjson_val* t = yyjson_obj_get(root, "total");
+    to.total = yyjson_is_num(t) ? int(yyjson_get_num(t)) : 0;
+  }
+  size_t i, n;
+  yyjson_val* v;
+  yyjson_arr_foreach(songs, i, n, v) {
+    if (int(to.songs.size()) >= kMostSongs) break;
+    ImportSong s;
+    s.title = text(v, "title"), s.artists = text(v, "artists"), s.album = text(v, "album");
+    yyjson_val* ms = yyjson_obj_get(v, "durationMs");
+    s.durationMs = yyjson_is_num(ms) ? int(yyjson_get_num(ms)) : 0;
+    if (!s.title.empty()) to.songs.push_back(std::move(s));
+  }
+  yyjson_val* nx = yyjson_obj_get(root, "next");
+  if (yyjson_is_num(nx)) next = int64_t(yyjson_get_num(nx));
+  yyjson_doc_free(d);
+  if (next >= 0 && int(to.songs.size()) >= kMostSongs) next = -1, to.limited = "most";
+  return true;
+}
+
+std::string pagePath(const std::string& id, int64_t offset) {
+  return "/spotify/playlist/" + id + "?offset=" + std::to_string(offset) + "&limit=200";
+}
+
+// the playlist's next page, its songs looked for as they come
+void readNext(uint32_t gen, std::string id, int64_t offset) {
+  g_core.get(pagePath(id, offset), 0, [gen, id](int status, const std::string& body) {
+    if (gen != g_generation) return;
+    int64_t next = -1;
+    size_t had = g_import.songs.size();
+    if (status != 200 || !addPage(body, g_import, next, false)) {
+      fprintf(stderr, "rondo: Spotify: a page of %s didn't come (HTTP %d): %zu songs\n", id.c_str(), status, had);
+      g_import.limited = "stopped";
+      next = -1;
+    }
+    for (size_t i = had; i < g_import.songs.size(); i++) g_import.songs[i].state = ImportSong::Waiting;
+    if (next >= 0) readNext(gen, id, next);
+    else g_import.reading = false;
+    matchNext();
+  });
 }
 
 std::vector<Item> picked() {
@@ -111,12 +155,44 @@ std::string jq(const std::string& v) {
 
 }  // namespace
 
-bool readSpotifyLink(const std::string& link, SpotifyImport& out, std::string& why) {
-  std::string id = playlistId(link);
-  if (id.empty()) {
-    why = tr("spotify.notALink");
-    return false;
+std::string spotifyPlaylistId(const std::string& link) {
+  std::string l = link;
+  while (!l.empty() && isspace((unsigned char)l.back())) l.pop_back();
+  while (!l.empty() && isspace((unsigned char)l[0])) l.erase(0, 1);
+  if (l == "liked") return l;
+  size_t at = l.find("playlist/");
+  if (at == std::string::npos) at = l.find("playlist:");
+  size_t from = at == std::string::npos ? 0 : at + 9;
+  std::string id;
+  for (size_t i = from; i < l.size() && isalnum((unsigned char)l[i]) && id.size() < 40; i++) id += l[i];
+  if (at == std::string::npos && id.size() != l.size()) return "";  // not a link, and not an id alone
+  return id.size() == 22 ? id : "";
+}
+
+int readFirstPage(const std::string& id, int status, const std::string& body, SpotifyImport& out, int64_t& next, std::string& why) {
+  out = SpotifyImport();
+  out.id = id;
+  out.key = "spotify:" + id;
+  bool liked = id == "liked";
+  if (status == 200 && addPage(body, out, next, true)) {
+    if (liked || out.name.empty()) out.name = liked ? tr("spotify.likedSongs") : "Spotify";
+    if (out.songs.empty()) return why = tr("spotify.empty"), 0;
+    return 1;
   }
+  bool ours = body.find("\"error\":\"") != std::string::npos && body.find("\"error\":\"Not Found\"") == std::string::npos;
+  if (status == 0) return why = tr("spotify.noConnection"), 0;
+  if (status == 404 && ours) return why = tr("spotify.notFound"), 0;
+  if (status == 403) return why = tr(liked ? "spotify.signInForLiked" : "spotify.notFound"), 0;
+  if (status == 400) return why = tr("spotify.notALink"), 0;
+  // an older server (no such route), or Spotify's web player unreadable: the embed page
+  fprintf(stderr, "rondo: Spotify: %s didn't read (HTTP %d): its embed page instead\n", id.c_str(), status);
+  if (liked) return why = tr(status == 404 ? "spotify.needsNewerServer" : "spotify.unreadable"), 0;
+  out.limited = status == 404 ? "old_server" : "spotify";
+  return -1;
+}
+
+bool readSpotifyEmbed(const std::string& id, SpotifyImport& out, std::string& why) {
+  std::string limited = out.limited;
   std::string body;
   CURL* c = curl_easy_init();
   long status = 0;
@@ -154,7 +230,9 @@ bool readSpotifyLink(const std::string& link, SpotifyImport& out, std::string& w
     return false;
   }
   out = SpotifyImport();
+  out.id = id;
   out.key = "spotify:" + id;
+  out.limited = limited.empty() ? "spotify" : limited;
   out.name = str(e, "name");
   if (out.name.empty()) out.name = str(e, "title");
   if (out.name.empty()) out.name = "Spotify";
@@ -169,7 +247,8 @@ bool readSpotifyLink(const std::string& link, SpotifyImport& out, std::string& w
     if (!s.title.empty()) out.songs.push_back(std::move(s));
   }
   yyjson_doc_free(d);
-  out.limited = out.songs.size() >= 100;  // Spotify's page stops at 100
+  out.total = int(out.songs.size());
+  if (out.songs.size() < 100) out.limited.clear();  // Spotify's page stops at 100: under it, that's all of them
   if (out.songs.empty()) {
     why = tr("spotify.empty");
     return false;
@@ -177,14 +256,16 @@ bool readSpotifyLink(const std::string& link, SpotifyImport& out, std::string& w
   return true;
 }
 
-void startImportMatching(SpotifyImport list) {
+void startImportMatching(SpotifyImport list, int64_t next) {
   g_generation++;
   g_import = std::move(list);
   g_import.done = 0;
   g_import.running = true;
+  g_import.reading = next >= 0;
   g_inFlight = 0;
   g_next = 0;
   for (ImportSong& s : g_import.songs) s.state = ImportSong::Waiting, s.found.clear(), s.pick = -1;
+  if (next >= 0) readNext(g_generation, g_import.id, next);
   matchNext();
 }
 
@@ -222,7 +303,5 @@ std::string importPlaylistBody() {
   for (const Item& s : songs) ids += (ids.empty() ? "" : ",") + jq(s.id);
   return "{\"title\":" + jq(g_import.name) + ",\"ids\":[" + ids + "]}";
 }
-
-std::string importFileKey(const std::string& name) { return "spotify-file:" + fold(name); }
 
 }  // namespace rondo::shell

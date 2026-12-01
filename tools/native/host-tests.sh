@@ -32,6 +32,10 @@ run books_test -I native native/core/books.cpp native/core/fold.cpp native/tests
 run rss_test -O2 -I native native/direct/rss_parse.cpp native/tests/host/rss_test.cpp
 run video_place_test -I native native/core/books.cpp native/core/fold.cpp native/tests/host/video_place_test.cpp
 run song_match_test -I native native/core/song_match.cpp native/core/fold.cpp native/tests/host/song_match_test.cpp
+# OpenSSL's libcrypto (the one-time codes' HMAC): Homebrew's on a Mac
+SSL=$(brew --prefix openssl 2>/dev/null || true)
+run spotify_test -I native -I $Y ${SSL:+-I"$SSL/include" -L"$SSL/lib"} native/direct/spotify_parse.cpp native/direct/json.cpp "$OUT/yy.o" \
+  native/tests/host/spotify_test.cpp -lcrypto
 SONIC=$(ls -d native/third_party/src/sonic-*/ 2>/dev/null | head -1)
 clang -O2 -w -c "${SONIC}sonic.c" -o "$OUT/sonic.o" && run speed_test -O2 -I "$SONIC" native/tests/host/speed_test.cpp "$OUT/sonic.o"
 if node tools/lang/check.mjs >"$OUT/lang.log" 2>&1; then echo "ok    lang/ (tools/lang/check.mjs)"; else echo "FAIL  lang/"; tail -20 "$OUT/lang.log"; failed=$((failed + 1)); fi
