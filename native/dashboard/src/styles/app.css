@@ -205,6 +205,7 @@ input { caret-color: var(--accent-hi); }
 .t-later { --t1: #4fd8c8; --t2: #139c8c; }
 .t-newEpisodes { --t1: #ffb04d; --t2: #f07a12; }
 .t-podcasts { --t1: #e07bff; --t2: #9b30d9; }
+.t-coverFlow { --t1: #8fa3b8; --t2: #52657a; }  /* the Y1's Cover Flow tile */
 .t-whatsapp { --t1: #63f08e; --t2: #17a74c; }
 .t-spotify { --t1: #3be477; --t2: #109e45; }  /* Spotify's green */
 .brand-glyph { width: 62%; height: auto; }
