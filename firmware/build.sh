@@ -147,7 +147,9 @@ exists "$SYS" /rondo || dfs "$SYS" "mkdir /rondo"
 done
 (cd "$WORK/bundle" && find . -type f | sed 's|^\./||' | sort) | while read -r p; do
   put "$SYS" "$WORK/bundle/$p" "/rondo/$p"
-  [[ -x "$WORK/bundle/$p" ]] && dfs "$SYS" "sif /rondo/$p mode 0100755"
+  # an if, not &&: a last file that isn't executable would end the loop with status 1 and, with
+  # pipefail, stop the build without a word
+  if [[ -x "$WORK/bundle/$p" ]]; then dfs "$SYS" "sif /rondo/$p mode 0100755"; fi
 done
 dfs "$SYS" "sif /rondo uid 0" "sif /rondo gid 0" "sif /rondo mode 040755"
 echo "Rondo $RONDO_VERSION is /system/rondo ($(du -sh "$WORK/bundle" | cut -f1))."
