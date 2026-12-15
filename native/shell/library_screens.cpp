@@ -102,12 +102,9 @@ class LocalSongsScreen : public LetterListScreen {
       if (i < first_) return;
       const Track* t = tracks_[size_t(i - first_)];
       r.title = t->title;
-      std::string sub = subtitleOf(*t);
-      if (!showArtist_) {  // substringAfter(" · ", ""): the album only
-        size_t at = sub.find(" \xc2\xb7 ");
-        sub = at == std::string::npos ? "" : sub.substr(at + 4);
-      }
-      r.subtitle = sub;
+      // inside an artist's, an album's or a genre's songs: the song's own artists (every one of them;
+      // the album is the screen's), else, untagged, its album; in Songs and the rest, artists · album
+      r.subtitle = showArtist_ ? subtitleOf(*t) : !t->artist.empty() ? t->artist : t->album;
       r.trailing = t->durationSec >= 0 ? formatTime(t->durationSec) : "";
       r.thumb = t->path;
     };
