@@ -337,4 +337,10 @@ void framePresented() {
   g_wokeAt = now_ns();  // the 600 ms count from when the screen is lit (1.0.x: ACTION_SCREEN_ON)
 }
 
+void lockScreen() {
+  if (g_stage >= kOff) return;
+  goToSleep(now_ns());
+  g_offByPower = true;  // as Power: the press that wakes it does nothing else
+}
+
 }  // namespace rondo::shell

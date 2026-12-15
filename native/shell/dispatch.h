@@ -2,7 +2,8 @@
 // - every wheel pulse is a step (two per felt click); pulses under 154 ms apart in one direction are a
 //   spin, and acceleration multiplies its steps;
 // - Center: Select on release, LongSelect after a 600 ms hold (then LongSelectEnd on release);
-// - Menu: Back on release; Play: PlayPause on press;
+// - Menu: Back on release; held 600 ms, LongBack (the main menu; on it already, the screen locks) instead;
+// - Play: PlayPause on release; held 600 ms, LongPlayPause (Now Playing) instead;
 // - Next/Prev: Next/Prev on release; held 600 ms, LongNext/LongPrev every 300 ms, SeekEnd on release.
 #pragma once
 #include <stdint.h>
@@ -14,7 +15,7 @@
 
 namespace rondo::shell {
 
-enum class Action { Up, Down, Select, LongSelect, LongSelectEnd, Back, PlayPause, Next, Prev, LongNext, LongPrev, SeekEnd };
+enum class Action { Up, Down, Select, LongSelect, LongSelectEnd, Back, PlayPause, Next, Prev, LongNext, LongPrev, SeekEnd, LongBack, LongPlayPause };
 
 class Dispatcher {
  public:
@@ -38,10 +39,15 @@ class Dispatcher {
         }
         break;
       case Key::Menu:
-        if (!e.down) emit(Action::Back, 1);
-        break;
       case Key::Play:
-        if (e.down) emit(Action::PlayPause, 1);
+        if (e.down) {
+          button_ = e.key;
+          buttonAt_ = t;
+          buttonLong_ = false;
+        } else if (button_ == e.key) {
+          button_ = Key::None;
+          if (!buttonLong_) emit(e.key == Key::Menu ? Action::Back : Action::PlayPause, 1);
+        }
         break;
       case Key::Next:
       case Key::Prev:
@@ -62,6 +68,10 @@ class Dispatcher {
 
   // Fires the holds that are due at `now`.
   void tick(int64_t now) {
+    if (button_ != Key::None && !buttonLong_ && now - buttonAt_ >= kLong) {
+      buttonLong_ = true;
+      emit(button_ == Key::Menu ? Action::LongBack : Action::LongPlayPause, 1);
+    }
     if (centerAt_ && !longFired_ && now - centerAt_ >= kLong) {
       longFired_ = true;
       emit(Action::LongSelect, 1);
@@ -76,12 +86,14 @@ class Dispatcher {
   // The screen went off: what is held is let go without acting (1.0.x's dispatcher.cancel())
   void cancel() {
     centerAt_ = 0;
+    button_ = Key::None;
     held_ = Key::None;
     longFired_ = false;
   }
 
   // When tick() next has something to do (0: nothing held).
   int64_t nextDeadline() const {
+    if (button_ != Key::None && !buttonLong_) return buttonAt_ + kLong;
     if (centerAt_ && !longFired_) return centerAt_ + kLong;
     if (held_ != Key::None) return nextRepeat_;
     return 0;
@@ -105,6 +117,9 @@ class Dispatcher {
   int lastDir_ = 0, spin_ = 0;
   bool longFired_ = false;
   Key held_ = Key::None;
+  Key button_ = Key::None;  // Menu or Play, while it's down
+  int64_t buttonAt_ = 0;
+  bool buttonLong_ = false;
 };
 
 }  // namespace rondo::shell

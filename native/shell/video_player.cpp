@@ -140,6 +140,8 @@ class VideoPlayerScreen : public Screen {
         if (!scrubbing) return false;  // Menu leaves
         scrub_.cancel();
         break;
+      case Action::LongBack:
+      case Action::LongPlayPause: scrub_.cancel(); return false;  // the main menu, Now Playing
       case Action::Next:
         if (scrubbing) scrub_.jump(+1);
         else g_player.seekBy(10000);

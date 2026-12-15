@@ -318,6 +318,8 @@ class NowPlayingScreen : public Screen {
     };
   }
   std::string title() const override { return tr("menu.nowPlaying"); }
+  // the lyrics open: the screen stays on while they're read (the timeout waits)
+  bool keepScreenOn() const override { return lyricsOn(); }
   bool statusBar() const override { return false; }
 
   bool onAction(Action a, int steps) override {
@@ -1161,6 +1163,13 @@ class NowPlayingScreen : public Screen {
 }  // namespace
 
 std::unique_ptr<Screen> makeNowPlayingPreview() { return std::make_unique<NowPlayingScreen>(); }
+
+void openNowPlayingHeld() {
+  if (g_app->topTitle() == tr("menu.nowPlaying")) return;
+  PlayerState s = g_player.state();
+  if (!(s.fmOn && !s.playing) && !g_player.active()) return g_app->toast(tr("nowPlaying.nothingPlaying"));
+  openNowPlaying();
+}
 
 void openNowPlaying() {
   // the radio is what's playing

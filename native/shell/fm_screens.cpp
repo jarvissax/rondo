@@ -399,6 +399,9 @@ class FmScreen : public Screen {
         if (!tuning_) return false;
         tuning_ = false;
         break;
+      case Action::LongBack: return false;  // Menu held: the main menu
+      case Action::LongPlayPause: break;    // Play held: the radio is in front already
+      case Action::LongSelectEnd: break;
     }
     return true;
   }

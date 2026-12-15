@@ -35,6 +35,10 @@ extern std::string g_configPath, g_prefsPath;
 void saveConfigNow();
 void savePrefsNow();
 void themeChanged();
+// Play held: Now Playing for what plays (already in front: nothing; nothing playing: a toast says so)
+void openNowPlayingHeld();
+// Menu held on the main menu: the screen goes dark as with Power (the next press only wakes it)
+void lockScreen();
 // the backlight, 0-255 (applied at once; Prefs.brightness keeps it)
 void applyBrightness(int value);
 // RONDO_SLOW=1: frames over 8 ms print where their time went (main.cpp, App::draw)
@@ -102,6 +106,18 @@ class App {
     began("back to");
     popping_ = true;
   }
+  // Menu held: back to the first screen (the main menu) in one slide, the screens between closing
+  void popToRoot() {
+    if (stack_.size() < 2) return;
+    finishTransition();
+    stack_.back()->onHide();
+    leaving_ = std::move(stack_.back());
+    stack_.resize(1);
+    stack_.back()->onShow();
+    transition_.begin(0, 1, slideStart(), 250 * kMs);
+    began("back to");
+    popping_ = true;
+  }
   // ShellActivity.popTo(): back to the nearest screen titled `title` in one slide (the screens between
   // close); with none, one screen back.
   void popTo(const std::string& title) {
@@ -142,6 +158,9 @@ class App {
     // the shell's global meanings (ShellActivity.onWheel)
     switch (a) {
       case Action::Back: pop(); break;
+      // Menu held: the main menu; on the main menu already, the screen locks
+      case Action::LongBack: stack_.size() < 2 ? lockScreen() : popToRoot(); break;
+      case Action::LongPlayPause: openNowPlayingHeld(); break;  // Play held: Now Playing
       // an audiobook's chapters and its resume (shell/books.h), else the player's own
       case Action::PlayPause: transportToggle(); break;
       case Action::Next: transportNext(); break;
