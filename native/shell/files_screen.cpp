@@ -121,7 +121,7 @@ void openFile(const std::string& path) {
       songs.swap(sorted);
     }
     int at = int(std::find(songs.begin(), songs.end(), path) - songs.begin());
-    g_player.playQueue(songs, std::min(at, int(songs.size()) - 1));
+    g_player.playQueueFrom(songs, std::min(at, int(songs.size()) - 1));
     openNowPlaying();
   } else if (isVideoName(name)) {
     Item i;
@@ -403,6 +403,7 @@ class FilesScreen : public ShellListScreen {
       } else {
         bool media = isAudioExtension(extOf(e.name)) || isVideoName(e.name) || ui::isPhotoName(e.name);
         if (media) r.thumb = p;  // its cover, a frame, the picture
+        if (isAudioExtension(extOf(e.name))) r.song = p;
         else r.tile = &tiles::files;
         r.subtitle = kindText(e.name) + " \xc2\xb7 " + sizeText(e.size);
         if (const Track* t = g_library.find(p); t && !t->title.empty() && t->title != e.name) r.subtitle = t->title + " \xc2\xb7 " + sizeText(e.size);

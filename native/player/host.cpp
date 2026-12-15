@@ -71,6 +71,18 @@ void PlayerHost::playQueue(const std::vector<std::string>& paths, int start) {
   send(kPlayQueue, b.data(), uint32_t(b.size()));
 }
 
+void PlayerHost::playQueueFrom(const std::vector<std::string>& paths, int start) {
+  PlayerState s = state();
+  bool same = start >= 0 && size_t(start) < paths.size() && s.index >= 0 && !s.ended && !s.video && !s.fmOn &&
+              paths[size_t(start)] == s.path;
+  if (!same) return playQueue(paths, start);
+  if (paths == queue_) {  // the very queue: nothing to hand over
+    if (!s.playing) play();
+    return;
+  }
+  restoreQueue(paths, start, s.positionMs, true);
+}
+
 void PlayerHost::restoreQueue(const std::vector<std::string>& paths, int start, int64_t ms, bool play) {
   if (onReplace) onReplace();
   queue_ = paths;

@@ -135,7 +135,16 @@ struct Row {
   // a video (video_places.h): its place key, length and YouTube's progress, for the red bar on its picture
   std::string place;
   int placeLen = -1, placePct = -1;
+  // a song's path as the queue has it: an equalizer over its artwork while it is the one playing
+  std::string song;
 };
+// The song playing (its queue path, "" none) and whether it plays: the rows of that song draw the
+// equalizer (App::tick tells it each time round). rowsEqTick: true when rows must be drawn again (the
+// song changed, or an equalizer shown moves: ten pictures a second while one is on screen);
+// rowsEqWakeAt: when that is next (0: none).
+void rowsNowPlaying(const std::string& path, bool playing);
+bool rowsEqTick(int64_t now);
+int64_t rowsEqWakeAt();
 
 // the row or card selected now ("" none), from the lists on each move: its streams are resolved
 // once the wheel rests there (streams.cpp; screens.h has the rest)

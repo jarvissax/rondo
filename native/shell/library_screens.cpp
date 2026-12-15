@@ -110,6 +110,7 @@ class LocalSongsScreen : public LetterListScreen {
       r.subtitle = sub;
       r.trailing = t->durationSec >= 0 ? formatTime(t->durationSec) : "";
       r.thumb = t->path;
+      r.song = t->path;
     };
     list_.setRows(std::move(rows), true);
     if (alphabetical) {  // the letters from the titles themselves (the rows are empty until drawn)
@@ -128,7 +129,7 @@ class LocalSongsScreen : public LetterListScreen {
     std::vector<std::string> paths;
     paths.reserve(tracks_.size());
     for (const Track* t : tracks_) paths.push_back(t->path);
-    g_player.playQueue(paths, k);
+    g_player.playQueueFrom(paths, k);
     openNowPlaying();
   }
   void shuffleAll() { playShuffled(tracks_); }
@@ -579,13 +580,13 @@ class LibrarySearchScreen : public Screen {
       r.title = t->title;
       r.subtitle = subtitleOf(*t);
       r.trailing = !addTo_.empty() && added_.count(t->path) ? tr("library.added") : t->durationSec >= 0 ? formatTime(t->durationSec) : "";
-      r.thumb = t->path;
+      r.thumb = t->path, r.song = t->path;
       std::string path = t->path;
       if (!addTo_.empty()) {
         r.onSelect = [this, path] { add({path}); };
       } else {
         r.onSelect = [songs, i] {
-          g_player.playQueue(*songs, int(i));
+          g_player.playQueueFrom(*songs, int(i));
           openNowPlaying();
         };
         r.onLongSelect = [path] { g_app->push(makeSongMenu(path)); };

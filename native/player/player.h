@@ -83,6 +83,9 @@ class PlayerHost {
   PlayerState state(bool withOrder = false) const;
 
   void playQueue(const std::vector<std::string>& paths, int start);
+  // A song chosen in a list: as playQueue, but when it is the song already playing (or paused) it goes
+  // on where it is, the queue becoming this one around it (paused: it plays on), rather than starting over
+  void playQueueFrom(const std::vector<std::string>& paths, int start);
   // the queue as Rondo left it (a restart, a crash): the song at `start` from `ms`, playing or paused
   void restoreQueue(const std::vector<std::string>& paths, int start, int64_t ms, bool play);
   // An audiobook's files as the queue (shell/books.cpp): as restoreQueue, at a speed (percent). The

@@ -40,7 +40,7 @@ void playStreams(const std::vector<Item>& items, int start) {
     registry()[p] = it;
     paths.push_back(p);
   }
-  g_player.playQueue(paths, start);
+  g_player.playQueueFrom(paths, start);
 }
 
 // largeThumb(): YouTube Music thumbnails are URLs like ...=w120-h120-l90-rj: a bigger one for the large

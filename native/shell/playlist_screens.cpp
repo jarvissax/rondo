@@ -20,7 +20,7 @@ std::string trimmed(const std::string& s) {
 }
 
 void playNow(const std::vector<std::string>& paths, int start) {
-  g_player.playQueue(paths, start);
+  g_player.playQueueFrom(paths, start);
   openNowPlaying();
 }
 
@@ -432,7 +432,7 @@ class PlaylistScreen : public RenderedList {
       r.title = song.title;
       r.subtitle = song.subtitle;
       r.trailing = t && t->durationSec >= 0 ? formatTime(t->durationSec) : "";
-      r.thumb = path;
+      r.thumb = path, r.song = path;
     };
     size_t missing = p.paths.size() - items.size();
     if (missing > 0) {

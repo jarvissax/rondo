@@ -5,6 +5,7 @@
 
 #include "../core/fold.h"
 
+#include <math.h>
 #include <stdio.h>
 
 #include <algorithm>
@@ -446,6 +447,49 @@ bool RowList::longSelect() {
   return true;
 }
 
+namespace {
+std::string g_npPath;
+bool g_npPlaying = false;
+uint32_t g_npKey = 0, g_npSeen = 0;
+int64_t g_eqDrawnAt = 0;  // when an equalizer was last drawn (0: not lately)
+constexpr int64_t kEqFrameNs = 100000000;
+
+// Three bars over the artwork, rising and falling out of step while it plays, low and still when paused
+void drawEq(Env& e, Rect ar, float radius) {
+  Canvas& c = e.c;
+  c.layer(3);
+  c.shape(ar, radius, 0x8c000000);
+  c.layer(4);
+  float bw = floorf(ar.w * 0.14f), gap = floorf(ar.w * 0.08f);
+  float total = 3 * bw + 2 * gap, x0 = ar.x + floorf((ar.w - total) / 2);
+  float maxH = ar.h * 0.56f, base = ar.y + floorf((ar.h + maxH) / 2);
+  double t = double(e.now) / 1e9;
+  static const float speed[3] = {7.1f, 9.7f, 5.9f}, phase[3] = {0.0f, 1.9f, 3.7f};
+  for (int k = 0; k < 3; k++) {
+    float level = g_npPlaying ? 0.3f + 0.7f * (0.5f + 0.5f * sinf(float(fmod(t * speed[k] + phase[k], 6.2831853)))) : 0.3f;
+    float h = std::max(bw, floorf(maxH * level));
+    c.shape({x0 + k * (bw + gap), base - h, bw, h}, bw / 3, 0xffffffff);
+  }
+  g_eqDrawnAt = e.now;
+}
+}  // namespace
+
+void rowsNowPlaying(const std::string& path, bool playing) {
+  if (path == g_npPath && playing == g_npPlaying) return;
+  g_npPath = path, g_npPlaying = playing;
+  g_npKey++;
+}
+bool rowsEqTick(int64_t now) {
+  bool changed = g_npSeen != g_npKey;
+  g_npSeen = g_npKey;
+  if (g_npPlaying && g_eqDrawnAt && now - g_eqDrawnAt >= kEqFrameNs - 10000000) {
+    if (now - g_eqDrawnAt < 1000000000) changed = true;
+    else g_eqDrawnAt = 0;  // none drawn for a second: off screen
+  }
+  return changed;
+}
+int64_t rowsEqWakeAt() { return g_npPlaying && g_eqDrawnAt ? g_eqDrawnAt + kEqFrameNs : 0; }
+
 bool RowList::step(float dt) {
   if (selected_ < 0 || top_.size() != rows_.size()) return false;
   // 1.0.x jumps; here the list and the highlight glide to the same places (the selection glide)
@@ -540,6 +584,7 @@ void RowList::draw(Env& e, float x, float y) {
         c.layer(3);
         if (tex) c.image(*tex, tr2, {0, 0, 1, 1}, e.dpf(4), withAlpha(0xffffffff, a));
       }
+      if (!r.song.empty() && r.song == g_npPath) drawEq(e, tr2, e.dpf(4));
     }
     c.layer(4);
     float tx = x0 + tileW, colTop = top + float((int(H) - colH) / 2);
@@ -609,6 +654,7 @@ void RowList::drawMusic(Env& e, float x, float y) {
       c.layer(3);
       if (tex) c.image(*tex, ar, {0, 0, 1, 1}, radius, withAlpha(0xffffffff, a));
     }
+    if (!video && !r.song.empty() && r.song == g_npPath) drawEq(e, ar, radius);
     if (video) {
       if (!r.trailing.empty()) {  // the length badge: 9 bold white on argb(220) black, 3 units from the corner
         Label b = label(e, r.trailing, 9, true);

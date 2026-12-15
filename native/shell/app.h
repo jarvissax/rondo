@@ -154,13 +154,20 @@ class App {
   void setNow(int64_t now) { now_ = now; }
   std::string topTitle() const { return stack_.back()->title(); }
   bool tick(int64_t now) {
+    {  // the song playing, for the equalizer on its rows
+      PlayerState s = g_player.state();
+      bool on = s.index >= 0 && !s.ended && !s.video;
+      rowsNowPlaying(on ? std::string(s.path) : std::string(), on && s.playing);
+    }
     bool changed = stack_.back()->tick(now);
+    changed |= rowsEqTick(now);
     if (volumeUntil_ && now >= volumeUntil_) volumeUntil_ = 0, changed = true;
     if (toastUntil_ && now >= toastUntil_) toastUntil_ = 0, changed = true;
     return changed;
   }
   int64_t wakeAt() const {
     int64_t t = stack_.back()->wakeAt();
+    if (int64_t eq = rowsEqWakeAt(); eq && (!t || eq < t)) t = eq;
     if (volumeUntil_ && (!t || volumeUntil_ < t)) t = volumeUntil_;
     if (toastUntil_ && (!t || toastUntil_ < t)) t = toastUntil_;
     return t;

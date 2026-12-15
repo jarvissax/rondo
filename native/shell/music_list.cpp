@@ -134,6 +134,7 @@ std::vector<Row> musicRows(const std::vector<Item>& items, std::function<std::ve
     if (it.kind == "episode") r.onLongSelect = [item] { openEpisodeMenu(episodeOf(item)); };
     else if (!container) r.onLongSelect = [item] { openSongMenu(item); };
     if (!container && !it.id.empty() && it.id[0] != '/') r.ahead = it.id;
+    if (!container && !it.id.empty()) r.song = it.id[0] == '/' ? it.id : streamPath(it);  // as the queue has it
     rows.push_back(std::move(r));
   }
   return rows;
@@ -456,6 +457,7 @@ class QueueScreen : public MusicListScreen {
       r.title = song.title;
       r.subtitle = song.subtitle;
       r.thumb = artOf(queue[k], 0);  // a streamed song's thumbnail, a card song's file
+      r.song = queue[k];
       if (int(k) == current_) {
         r.trailing = tr("songList.playing");
       } else if (const Item* it = isStream(queue[k]) ? streamItem(queue[k]) : nullptr) {

@@ -193,11 +193,11 @@ class MusicDownloadsScreen : public MusicListScreen {
       for (size_t k = 0; k < songs.size(); k++) {
         const Item& it = songs[k];
         Row r;
-        r.title = it.title, r.subtitle = it.subtitle, r.thumb = it.thumb;
+        r.title = it.title, r.subtitle = it.subtitle, r.thumb = it.thumb, r.song = it.id;
         r.trailing = it.durationSec > 0 ? formatTime(it.durationSec) : "";
         int at = int(k);
         r.onSelect = [files, at] {
-          g_player.playQueue(*files, at);
+          g_player.playQueueFrom(*files, at);
           openNowPlaying();
         };
         std::string file = it.id;
